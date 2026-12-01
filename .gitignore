@@ -21,6 +21,7 @@ venv/
 # Data
 datasets/raw/
 datasets/processed/
+data-platform/lake/
 
 # Logs
 *.log

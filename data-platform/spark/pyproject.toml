@@ -1,0 +1,37 @@
+[project]
+name = "citypulse-spark"
+version = "0.1.0"
+description = "CityPulse PySpark jobs — clean, locate, count, and compute raw statistics for accident hotspots."
+requires-python = "==3.11.*"
+dependencies = [
+    "pyspark==4.0.5",
+    "apache-sedona==1.9.1",
+    "pandas==2.2.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.4",
+    "ruff==0.8.6",
+    "jupyterlab==4.3.4",
+    "duckdb==1.1.3",
+    "matplotlib==3.9.4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/citypulse_spark"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

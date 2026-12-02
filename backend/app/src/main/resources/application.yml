@@ -10,6 +10,17 @@ spring:
 
   flyway:
     enabled: true
+    locations: classpath:db/migration
+
+  jpa:
+    hibernate:
+      # Flyway owns DDL; Hibernate only validates on startup.
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
 
 server:
   port: 8083

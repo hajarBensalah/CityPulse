@@ -6,7 +6,7 @@ RUN_INGEST     := $(COMPOSE) run --rm --build ingestion
 
 .PHONY: build up down logs ps migrate db-roles smoke notebook install
 .PHONY: install-spark install-ingestion lint-spark lint-ingestion test-spark test-ingestion lint test
-.PHONY: ingest-collisions ingest-collisions-soda ingest-nta clean test-db test-sedona db-smoke
+.PHONY: ingest-collisions ingest-collisions-soda ingest-nta clean test-db test-sedona db-smoke reference-geo
 
 # ── Infrastructure ─────────────────────────────────────
 build:
@@ -87,6 +87,12 @@ clean:
 	$(if $(and $(SNAPSHOT_ID),$(RAW_PATH)),,$(error usage: make clean SNAPSHOT_ID=<uuid> RAW_PATH=raw/collisions/<date>))
 	$(RUN_SPARK) citypulse_spark.jobs.clean_collisions \
 		--snapshot-id $(SNAPSHOT_ID) --raw-path $(RAW_PATH)
+
+# ── Reference geo ─────────────────────────────────────
+# NTA snapshot → staging.nta + staging.h3_cell → ops.publish. SNAPSHOT_ID from `make ingest-nta`.
+reference-geo:
+	$(if $(SNAPSHOT_ID),,$(error usage: make reference-geo SNAPSHOT_ID=<uuid>))
+	$(RUN_SPARK) citypulse_spark.jobs.reference_geo --snapshot-id $(SNAPSHOT_ID)
 
 # ── DB smoke ──────────────────────────────────────────
 db-smoke:

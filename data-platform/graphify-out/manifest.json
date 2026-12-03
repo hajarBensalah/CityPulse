@@ -1,0 +1,140 @@
+{
+  "ingestion/pyproject.toml": {
+    "mtime": 1796252088.3508806,
+    "seen": 1796322660.2935545,
+    "ast_hash": "3dcdd4fe77ff0b763c29c50f401c7276",
+    "semantic_hash": ""
+  },
+  "ingestion/src/citypulse_ingestion/__init__.py": {
+    "mtime": 1796072238.6659598,
+    "seen": 1796322660.2935817,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "ingestion/src/citypulse_ingestion/ingest.py": {
+    "mtime": 1796318916.0078895,
+    "seen": 1796322660.29359,
+    "ast_hash": "654fd837406eaec30ba44b21546869c5",
+    "semantic_hash": ""
+  },
+  "ingestion/tests/__init__.py": {
+    "mtime": 1796246379.8469357,
+    "seen": 1796322660.2935953,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "ingestion/tests/test_ingest.py": {
+    "mtime": 1796309542.9120622,
+    "seen": 1796322660.2936003,
+    "ast_hash": "33399191eed55973eca7cfb358a67aa3",
+    "semantic_hash": ""
+  },
+  "spark/pyproject.toml": {
+    "mtime": 1796246265.0059369,
+    "seen": 1796322660.2936053,
+    "ast_hash": "e0cfe1a79c1672d8f437d07422f57205",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/__init__.py": {
+    "mtime": 1796072237.46396,
+    "seen": 1796322660.293611,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/common/__init__.py": {
+    "mtime": 1796072237.8139598,
+    "seen": 1796322660.2936158,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/common/run.py": {
+    "mtime": 1796319007.028013,
+    "seen": 1796322660.2936206,
+    "ast_hash": "f026723150ba60750a271b220758b693",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/common/session.py": {
+    "mtime": 1796309461.4000616,
+    "seen": 1796322660.293625,
+    "ast_hash": "e206c6b0ba0a78fb806309049e613ebf",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/jobs/__init__.py": {
+    "mtime": 1796072238.23596,
+    "seen": 1796322660.29363,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/jobs/clean_collisions.py": {
+    "mtime": 1796309739.7057238,
+    "seen": 1796322660.2936354,
+    "ast_hash": "00537c4b4cc12699891a3d5127ba99cf",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/jobs/collisions.py": {
+    "mtime": 1796072440.961958,
+    "seen": 1796322660.29364,
+    "ast_hash": "1e85f90680bad75831164aa516cff839",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/jobs/db_smoke.py": {
+    "mtime": 1796309921.8608348,
+    "seen": 1796322660.2936451,
+    "ast_hash": "415769bcd80959ae9d7245fd5baedd4d",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/jobs/reference_geo.py": {
+    "mtime": 1796319456.841513,
+    "seen": 1796322660.2936637,
+    "ast_hash": "ffb2d8dc45de9a7e0da5b7276e696951",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/jobs/smoke.py": {
+    "mtime": 1796309522.701411,
+    "seen": 1796322660.293668,
+    "ast_hash": "66931d3904a3fe58d04c06d9b6703b9d",
+    "semantic_hash": ""
+  },
+  "spark/src/citypulse_spark/transformations/__init__.py": {
+    "mtime": 1796072238.17096,
+    "seen": 1796322660.293691,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "spark/tests/conftest.py": {
+    "mtime": 1796246698.6416235,
+    "seen": 1796322660.2936957,
+    "ast_hash": "7d4dc6d02495fceb122378cdf656dd74",
+    "semantic_hash": ""
+  },
+  "spark/tests/test_clean_collisions.py": {
+    "mtime": 1796309815.14061,
+    "seen": 1796322660.2937007,
+    "ast_hash": "7ee83aacea8dea0b7fd4d4195d115393",
+    "semantic_hash": ""
+  },
+  "spark/tests/test_db_smoke.py": {
+    "mtime": 1796246464.431718,
+    "seen": 1796322660.2937052,
+    "ast_hash": "72779d9b596eb0613cd917beaee7974f",
+    "semantic_hash": ""
+  },
+  "spark/tests/test_reference_geo.py": {
+    "mtime": 1796319077.1200569,
+    "seen": 1796322660.29371,
+    "ast_hash": "d1b893ebdfac98b3d7b60db9bb005333",
+    "semantic_hash": ""
+  },
+  "spark/tests/test_run.py": {
+    "mtime": 1796309543.2089996,
+    "seen": 1796322660.2937148,
+    "ast_hash": "338dad441f0827350b03b1b304be536b",
+    "semantic_hash": ""
+  },
+  "spark/tests/test_smoke.py": {
+    "mtime": 1796246692.9174535,
+    "seen": 1796322660.2937202,
+    "ast_hash": "52990ae23c20c8a3ff5b1f8922076294",
+    "semantic_hash": ""
+  }
+}

@@ -66,6 +66,7 @@ def pipeline_run(
     method_version: str,
     grid_version: str = "h3-4.1.0/nyc-bbox-v1",
     h3_resolution: int = 9,
+    publish: tuple[str, ...] = (),
 ):
     """Context manager that brackets a pipeline run with ops metadata.
 
@@ -76,6 +77,9 @@ def pipeline_run(
 
     Yields a PipelineRun object. The caller must set .rows_read and .rows_valid
     before exiting the block.
+
+    If `publish` names target tables, ops.publish(run_id, publish) runs in the
+    same transaction as the counts, so a failed publish marks the run FAILED.
     """
     run_id = uuid4()
     conn = _get_db_conn()
@@ -120,6 +124,8 @@ def pipeline_run(
                            VALUES (%s, %s, %s)""",
                         (str(run_id), reason, n_rows),
                     )
+            if publish:
+                cur.execute("SELECT ops.publish(%s, %s)", (str(run_id), list(publish)))
         conn.commit()
 
     except BaseException as exc:  # incl. KeyboardInterrupt: never leave the run RUNNING

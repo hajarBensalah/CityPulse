@@ -27,9 +27,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Integration tests for the PostGIS database layer.
  *
  * Container: postgis/postgis:17-3.7 extended with postgresql-17-h3.
- * Flyway runs all V1–V7 migrations automatically on context startup.
+ * Flyway runs all V1–V9 migrations automatically on context startup.
  * Tests verify: migrations, CHECK constraints, publish() atomicity,
- * and reader-role permission enforcement.
+ * and reader-role permission enforcement (no INSERT, no EXECUTE on publish).
  */
 @SpringBootTest
 @Testcontainers
@@ -253,6 +253,28 @@ class DatabaseMigrationTest {
                     "INSERT INTO hotspots.cell_month_fact " +
                     "(cell_id, month, n_fatal, n_injury, n_no_injury, n_cyclist_hurt, run_id) " +
                     "VALUES ('892a100d67bffff', '2025-01-01', 0, 0, 1, 0, gen_random_uuid())")
+            ).isInstanceOf(SQLException.class)
+             .hasMessageContaining("permission denied");
+        }
+    }
+
+    // ── 5. Reader role cannot EXECUTE ops.publish ───────────────────────────
+
+    @Test
+    void readerRole_cannotExecutePublish() throws SQLException {
+        // V9 REVOKEs EXECUTE on ops.publish from PUBLIC and grants it only to
+        // citypulse_writer; EXECUTE is checked before the body runs, so the
+        // dummy run_id never matters.
+        Properties props = new Properties();
+        props.setProperty("user",     "cp_reader_test");
+        props.setProperty("password", "reader");
+
+        String jdbcUrl = POSTGRES.getJdbcUrl();
+
+        try (Connection readerConn = DriverManager.getConnection(jdbcUrl, props)) {
+            assertThatThrownBy(() ->
+                readerConn.createStatement().execute(
+                    "SELECT ops.publish(gen_random_uuid(), ARRAY['hotspots.cluster']::text[])")
             ).isInstanceOf(SQLException.class)
              .hasMessageContaining("permission denied");
         }

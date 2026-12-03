@@ -44,6 +44,8 @@ class TestPipelineRunFailed:
         args = update_calls[0]
         assert "FAILED" in str(args)
         assert "boom" in str(args)
+        # The aborted txn must be rolled back before the FAILED update runs
+        assert mock_conn.rollback.called
 
 
 class TestPipelineRunNormal:
@@ -67,7 +69,7 @@ class TestPipelineRunNormal:
                 run.rows_read = 100
                 run.rows_valid = 95
                 run.reject("DUPLICATE_ID", 3)
-                run.reject("UNPARSEABLE_DATE", 2)
+                run.reject("INVALID_DATE", 2)
 
         assert run.rows_rejected == 5
 

@@ -95,7 +95,7 @@ contract, and writes validated Parquet. This is the bronze → silver step.
 | Location status | `LOCATED` or `UNLOCATED` (null, 0,0, outside bbox). Unlocated rows are **kept**, not rejected |
 | Borough normalization | `upper(trim())`, null → `'UNKNOWN'` |
 | Street normalization | `upper(trim(collapse_spaces))` |
-| Rejections | `DUPLICATE_ID` (keep first), `UNPARSEABLE_DATE`, `NEGATIVE_COUNT` |
+| Rejections | `MISSING_ID`, `DUPLICATE_ID` (keep first), `INVALID_DATE`, `NEGATIVE_COUNT` (codes must match the `ops.pipeline_rejection` CHECK) |
 
 **Output:** `lake/clean/collisions/snapshot=<uuid>/` partitioned by `year`,
 overwrite mode (idempotent). Runs in the `spark` container; `RAW_PATH` is a

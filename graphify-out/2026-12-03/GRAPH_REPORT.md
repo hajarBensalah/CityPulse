@@ -6,12 +6,12 @@
 - Unclassified: 17 file(s) not represented in the graph (top: (none) 10, .properties 2, .lock 2)
 
 ## Summary
-- 488 nodes · 767 edges · 38 communities (12 shown, 26 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 36 edges (avg confidence: 0.86)
+- 488 nodes · 766 edges · 38 communities (12 shown, 26 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 35 edges (avg confidence: 0.86)
 - Token cost: 101,556 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f01166bc`
+- Built from commit: `bec6b5ee`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -49,12 +49,12 @@
 2. `CellMonthFact` - 18 edges
 3. `DatabaseMigrationTest` - 18 edges
 4. `pipeline_run()` - 16 edges
-5. `environment` - 15 edges
-6. `H3Cell` - 15 edges
+5. `H3Cell` - 15 edges
+6. `environment` - 15 edges
 7. `clean()` - 13 edges
 8. `ingest_collisions()` - 12 edges
 9. `_make_row()` - 11 edges
-10. `ingest_nta()` - 9 edges
+10. `CellMonthFactRepository` - 9 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `No Business Weights in Spark Rule` --semantically_similar_to--> `ADR-0004: Spark Jobs in PySpark`  [INFERRED] [semantically similar]
@@ -127,7 +127,7 @@ Cohesion: 0.67
 Nodes (3): Signal Convergence Rule (Levels A/B/C), Zone Profile Module, ZoneSignalProvider Contract Interface
 
 ## Knowledge Gaps
-- **22 isolated node(s):** `citypulse-ingestion`, `citypulse-spark`, `dev.citypulse:app`, `Flyway Migration Plan (V1-V8)`, `Ingestion CLI (ingest.py)` (+17 more)
+- **22 isolated node(s):** `dev.citypulse:app`, `citypulse-ingestion`, `citypulse-spark`, `Flyway Migration Plan (V1-V8)`, `Ingestion CLI (ingest.py)` (+17 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 204 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **26 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -138,7 +138,7 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **Are the 5 inferred relationships involving `pipeline_run()` (e.g. with `.rejections()` and `.rows_rejected()`) actually correct?**
   _`pipeline_run()` has 5 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `citypulse-ingestion`, `citypulse-spark`, `dev.citypulse:app` to the rest of the system?**
+- **What connects `dev.citypulse:app`, `citypulse-ingestion`, `citypulse-spark` to the rest of the system?**
   _22 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `PipelineRun` be split into smaller, more focused modules?**
   _Cohesion score 0.1 - nodes in this community are weakly interconnected._

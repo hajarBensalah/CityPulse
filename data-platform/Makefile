@@ -4,7 +4,7 @@ COMPOSE := docker compose -f ../docker-compose.yml
 RUN_SPARK      := $(COMPOSE) run --rm --build spark
 RUN_INGEST     := $(COMPOSE) run --rm --build ingestion
 
-.PHONY: build up down logs ps migrate smoke notebook
+.PHONY: build up down logs ps migrate db-roles smoke notebook install
 .PHONY: install-spark install-ingestion lint-spark lint-ingestion test-spark test-ingestion lint test
 .PHONY: ingest-collisions ingest-collisions-soda ingest-nta clean test-db test-sedona db-smoke
 
@@ -26,6 +26,14 @@ ps:
 
 migrate:
 	$(COMPOSE) run --rm migrate
+
+# Login users from ../.env (PGUSER → citypulse_writer, DB_USERNAME → citypulse_reader).
+# Idempotent; run after `make migrate`, which creates the group roles.
+db-roles:
+	@set -a; . ../.env; set +a; \
+	$(COMPOSE) exec -T postgis psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" \
+		-v writer="$$PGUSER" -v writer_pw="$$PGPASSWORD" \
+		-v reader="$$DB_USERNAME" -v reader_pw="$$DB_PASSWORD" < ../infra/postgres/login_roles.sql
 
 # ── Spark ──────────────────────────────────────────────
 install-spark:
@@ -73,8 +81,10 @@ ingest-nta:
 	$(RUN_INGEST) citypulse_ingestion.ingest nta
 
 # ── Clean command ─────────────────────────────────────
-# RAW_PATH is a container path, e.g. RAW_PATH=/lake/raw/collisions/2026-12-01
+# RAW_PATH: /lake/... (container) or lake-relative, e.g. raw/collisions/2026-12-01.
+# `make ingest-collisions` prints the exact command.
 clean:
+	$(if $(and $(SNAPSHOT_ID),$(RAW_PATH)),,$(error usage: make clean SNAPSHOT_ID=<uuid> RAW_PATH=raw/collisions/<date>))
 	$(RUN_SPARK) citypulse_spark.jobs.clean_collisions \
 		--snapshot-id $(SNAPSHOT_ID) --raw-path $(RAW_PATH)
 

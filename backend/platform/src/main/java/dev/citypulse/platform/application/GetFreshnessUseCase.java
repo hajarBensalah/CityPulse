@@ -1,6 +1,7 @@
 package dev.citypulse.platform.application;
 
 import dev.citypulse.platform.domain.model.FreshnessStatus;
+import dev.citypulse.platform.domain.model.GridLineage;
 import dev.citypulse.platform.domain.model.LatestSnapshot;
 import dev.citypulse.platform.domain.model.PublishedRunEntry;
 import dev.citypulse.platform.domain.model.SourceFreshness;
@@ -32,7 +33,8 @@ public class GetFreshnessUseCase {
                 .toList();
 
         List<PublishedRunEntry> published = port.findPublishedRuns();
-        return new FreshnessResponse(sources, published);
+        List<GridLineage> grid = port.findGridLineage();
+        return new FreshnessResponse(sources, published, grid);
     }
 
     private SourceFreshness toFreshness(LatestSnapshot ss, LocalDate threshold) {

@@ -9,6 +9,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import dev.citypulse.platform.domain.model.GridLineage;
 import dev.citypulse.platform.domain.model.LatestSnapshot;
 import dev.citypulse.platform.domain.model.PublishedRunEntry;
 import dev.citypulse.platform.domain.port.FreshnessQueryPort;
@@ -19,14 +20,17 @@ class FreshnessQueryAdapter implements FreshnessQueryPort {
     private final JdbcClient jdbc;
     private final String findLatestSnapshotsSql;
     private final String findPublishedRunsSql;
+    private final String findGridLineageSql;
 
     FreshnessQueryAdapter(
             JdbcClient jdbc,
             @Value("classpath:sql/platform/find_latest_snapshots.sql") Resource snapshotSql,
-            @Value("classpath:sql/platform/find_published_runs.sql") Resource publishedSql) throws IOException {
+            @Value("classpath:sql/platform/find_published_runs.sql") Resource publishedSql,
+            @Value("classpath:sql/platform/find_grid_lineage.sql") Resource gridSql) throws IOException {
         this.jdbc = jdbc;
         this.findLatestSnapshotsSql = snapshotSql.getContentAsString(StandardCharsets.UTF_8);
         this.findPublishedRunsSql = publishedSql.getContentAsString(StandardCharsets.UTF_8);
+        this.findGridLineageSql = gridSql.getContentAsString(StandardCharsets.UTF_8);
     }
 
     @Override
@@ -47,6 +51,19 @@ class FreshnessQueryAdapter implements FreshnessQueryPort {
                         rs.getString("table_name"),
                         rs.getObject("run_id", java.util.UUID.class),
                         rs.getObject("published_at", java.time.OffsetDateTime.class)
+                ))
+                .list();
+    }
+
+    @Override
+    public List<GridLineage> findGridLineage() {
+        return jdbc.sql(findGridLineageSql)
+                .query((rs, rowNum) -> new GridLineage(
+                        rs.getString("table_name"),
+                        rs.getObject("run_id", java.util.UUID.class),
+                        rs.getObject("published_at", java.time.OffsetDateTime.class),
+                        rs.getString("grid_version"),
+                        rs.getInt("h3_resolution")
                 ))
                 .list();
     }

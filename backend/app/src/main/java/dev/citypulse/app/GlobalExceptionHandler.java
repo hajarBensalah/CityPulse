@@ -1,6 +1,7 @@
 package dev.citypulse.app;
 
 import dev.citypulse.hotspots.domain.model.CellNotFoundException;
+import dev.citypulse.hotspots.geo.domain.model.NtaNotFoundException;
 import dev.citypulse.kernel.InvalidCellIdException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -23,6 +24,13 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleCellNotFound(CellNotFoundException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         pd.setTitle("Cell Not Found");
+        return pd;
+    }
+
+    @ExceptionHandler(NtaNotFoundException.class)
+    ProblemDetail handleNtaNotFound(NtaNotFoundException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        pd.setTitle("NTA Not Found");
         return pd;
     }
 

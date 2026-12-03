@@ -18,20 +18,21 @@ public class GetClustersUseCase {
     }
 
     /**
-     * Clusters for one time window.
+     * Clusters for one time window, optionally narrowed to one outcome variable.
      *
      * @param rawWindow   time window code (required)
-     * @param rawVariable optional variable code — validated for forward
-     *                    compatibility but NOT used to filter, because
-     *                    hotspots.cluster has no variable dimension in v1
-     *                    (see OPEN QUESTIONS).
+     * @param rawVariable optional variable code — when present it is validated
+     *                    and filters the result; when absent every variable for
+     *                    the window is returned. Since v1.1 / V9 hotspots.cluster
+     *                    carries a variable dimension (PK is
+     *                    (cluster_id, time_window, variable)).
      * @throws IllegalArgumentException on bad window or (if present) variable
      */
     public List<ClusterRecord> execute(String rawWindow, String rawVariable) {
         TimeWindow window = TimeWindow.fromCode(rawWindow);
-        if (rawVariable != null && !rawVariable.isBlank()) {
-            Variable.fromCode(rawVariable); // validate only
-        }
-        return port.findClusters(window.code());
+        String variableFilter = (rawVariable == null || rawVariable.isBlank())
+                ? null
+                : Variable.fromCode(rawVariable).code();
+        return port.findClusters(window.code(), variableFilter);
     }
 }

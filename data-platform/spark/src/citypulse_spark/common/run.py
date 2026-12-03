@@ -64,7 +64,7 @@ def pipeline_run(
     job: str,
     snapshot_id: str | UUID,
     method_version: str,
-    grid_version: str = "h3-4.1.0/nyc-bbox-v1",
+    grid_version: str,  # pass reference_geo.GRID_VERSION: the grid in force at run time
     h3_resolution: int = 9,
     publish: tuple[str, ...] = (),
 ):
@@ -72,8 +72,9 @@ def pipeline_run(
 
     Inserts ops.pipeline_run as RUNNING on entry. On normal exit, writes
     rows_read/valid/rejected and the rejection breakdown. On exception,
-    sets status=FAILED with the error message. SUCCESS is never set here —
-    only ops.publish() does that.
+    sets status=FAILED with the error message. A run that publishes gets
+    SUCCESS from ops.publish(); a run with publish=() (e.g. clean, which only
+    writes the lake) is set to SUCCESS here, in the same transaction as its counts.
 
     Yields a PipelineRun object. The caller must set .rows_read and .rows_valid
     before exiting the block.
@@ -126,6 +127,12 @@ def pipeline_run(
                     )
             if publish:
                 cur.execute("SELECT ops.publish(%s, %s)", (str(run_id), list(publish)))
+            else:
+                cur.execute(
+                    """UPDATE ops.pipeline_run SET status = 'SUCCESS', finished_at = now()
+                       WHERE run_id = %s""",
+                    (str(run_id),),
+                )
         conn.commit()
 
     except BaseException as exc:  # incl. KeyboardInterrupt: never leave the run RUNNING

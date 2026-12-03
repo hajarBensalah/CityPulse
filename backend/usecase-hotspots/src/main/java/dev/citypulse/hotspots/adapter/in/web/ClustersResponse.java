@@ -32,6 +32,7 @@ public record ClustersResponse(
     public record ClusterProperties(
         String clusterId,
         String timeWindow,
+        String variable,
         int nCells,
         UUID runId,
         OffsetDateTime publishedAt

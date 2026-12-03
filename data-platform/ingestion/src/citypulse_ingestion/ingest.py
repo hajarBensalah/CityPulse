@@ -42,7 +42,7 @@ COLLISIONS_SODA_URL = f"https://data.cityofnewyork.us/resource/{COLLISIONS_DATAS
 NTA_DATASET_ID = "9nt8-h7nd"
 NTA_GEOJSON_URL = (
     f"https://data.cityofnewyork.us/api/geospatial/{NTA_DATASET_ID}"
-    "?method=export&type=GeoJSON"
+    "?method=export&format=GeoJSON"  # `type=` now returns HTTP 400
 )
 
 SODA_PAGE_SIZE = 50_000

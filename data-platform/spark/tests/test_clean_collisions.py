@@ -238,6 +238,29 @@ class TestOutputIdempotency:
         assert result.count() == 2
 
 
+class TestCrossOffSwap:
+    """NYC's export has CROSS and OFF STREET NAME swapped; clean swaps them back."""
+
+    def test_off_becomes_cross_and_cross_becomes_off(self, spark):
+        from citypulse_spark.jobs.clean_collisions import _swap_cross_off
+
+        rows = [_make_row(on_street="BOLTON AVENUE", off_street="SOUND VIEW AVENUE"),
+                _make_row(cross_street="2900 SOUTHERN BOULEVARD")]
+        out = _swap_cross_off(spark.createDataFrame(rows, schema=SCHEMA)).collect()
+        cols = ("on_street_name", "cross_street_name", "off_street_name")
+        assert [tuple(r[c] for c in cols) for r in out] == [
+            ("BOLTON AVENUE", "SOUND VIEW AVENUE", None),
+            (None, None, "2900 SOUTHERN BOULEVARD"),
+        ]
+
+    def test_on_and_raw_cross_together_fails(self, spark):
+        from citypulse_spark.jobs.clean_collisions import _swap_cross_off
+
+        rows = [_make_row(on_street="BOLTON AVENUE", cross_street="SOUND VIEW AVENUE")]
+        with pytest.raises(ValueError, match="CROSS/OFF swap"):
+            _swap_cross_off(spark.createDataFrame(rows, schema=SCHEMA))
+
+
 class TestSodaDates:
     """SODA exports crash_date as an ISO timestamp; it must parse like the CSV format."""
 

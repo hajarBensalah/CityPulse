@@ -112,20 +112,22 @@ public class HotspotsController {
     @GetMapping("/clusters")
     @Operation(summary = "Hotspot clusters as GeoJSON",
                description = "Contiguous clusters of significant hotspot cells for a time window, as a "
-                       + "GeoJSON FeatureCollection ordered by cell count descending. The 'variable' param is "
-                       + "accepted and validated but does not filter: hotspots.cluster has no variable dimension "
-                       + "in v1. Example: /api/v1/hotspots/clusters?window=last36m")
+                       + "GeoJSON FeatureCollection ordered by cell count descending. The optional 'variable' "
+                       + "param narrows to one outcome (n_fatal, n_injury, n_no_injury, n_cyclist_hurt); omit it "
+                       + "to return every variable (contract v1.1 / V9 gave hotspots.cluster a variable "
+                       + "dimension). An invalid variable is a 400. "
+                       + "Example: /api/v1/hotspots/clusters?window=last36m&variable=n_fatal")
     public ResponseEntity<ClustersResponse> getClusters(
             @Parameter(description = "Time window code", example = "last36m")
             @RequestParam String window,
-            @Parameter(description = "Variable code (validated, not used to filter)", example = "n_fatal")
+            @Parameter(description = "Variable code (optional outcome filter)", example = "n_fatal")
             @RequestParam(required = false) String variable) {
 
         List<ClustersResponse.Feature> features = getClusters.execute(window, variable).stream()
                 .map(cl -> ClustersResponse.Feature.of(
                         cl.geometryGeoJson(),
                         new ClustersResponse.ClusterProperties(
-                                cl.clusterId(), cl.timeWindow(), cl.nCells(),
+                                cl.clusterId(), cl.timeWindow(), cl.variable(), cl.nCells(),
                                 cl.provenance() == null ? null : cl.provenance().runId(),
                                 cl.provenance() == null ? null : cl.provenance().publishedAt())))
                 .toList();

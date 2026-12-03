@@ -27,12 +27,14 @@ class ClusterQueryAdapter implements ClusterQueryPort {
     }
 
     @Override
-    public List<ClusterRecord> findClusters(String timeWindow) {
+    public List<ClusterRecord> findClusters(String timeWindow, String variable) {
         return jdbc.sql(findClustersSql)
                 .param("timeWindow", timeWindow)
+                .param("variable", variable)
                 .query((rs, rowNum) -> new ClusterRecord(
                         rs.getString("cluster_id"),
                         rs.getString("time_window"),
+                        rs.getString("variable"),
                         rs.getInt("n_cells"),
                         rs.getString("geometry"),
                         new Provenance(

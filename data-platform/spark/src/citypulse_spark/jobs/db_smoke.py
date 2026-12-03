@@ -10,7 +10,8 @@ run/snapshot rows vanish, so real published data is never touched and the
 writer role needs no DELETE on hotspots.* or ops.*. Only the committed staging
 rows are deleted afterwards (writer owns DELETE on staging.*).
 
-Needs ref.h3_cell seeded (`make migrate` applies V8, which seeds the grid).
+Needs ref.h3_cell populated: run `make reference-geo SNAPSHOT_ID=<nta snapshot>` first
+(the reference_geo job owns the grid; migrations no longer seed it).
 
 Usage:
     python -m citypulse_spark.jobs.db_smoke
@@ -26,6 +27,7 @@ from pyspark.sql import Row
 
 from citypulse_spark.common.run import _get_db_conn
 from citypulse_spark.common.session import get_spark, write_staging
+from citypulse_spark.jobs.reference_geo import GRID_VERSION
 
 
 def run() -> None:
@@ -38,7 +40,7 @@ def run() -> None:
         cells = [r[0] for r in cur.fetchall()]
     if len(cells) < 2:
         conn.close()
-        raise SystemExit("ref.h3_cell is empty: run `make migrate` (V8 seeds the H3 grid) first.")
+        raise SystemExit("ref.h3_cell is empty: run `make reference-geo SNAPSHOT_ID=<uuid>` first.")
 
     spark = get_spark("citypulse-db-smoke")
     try:
@@ -57,8 +59,8 @@ def run() -> None:
                     method_version, grid_version, h3_resolution,
                     snapshot_id, status, started_at)
                    VALUES (%s, 'collisions', 'smoke-test', %s, '1.9.1', 'db-smoke-v1',
-                           'h3-4.1.0/nyc-bbox-v1', 9, %s, 'RUNNING', now())""",
-                (run_id, spark.version, snapshot_id),
+                           %s, 9, %s, 'RUNNING', now())""",
+                (run_id, spark.version, GRID_VERSION, snapshot_id),
             )
 
         # Separate (Spark) connection, committed: staging has no FKs, so it

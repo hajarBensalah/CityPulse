@@ -111,10 +111,21 @@ Before the clean fix, `street_month_fact` was 100% MIDBLOCK: in NYC's export
 while `OFF` holds the intersecting street. Clean v2 swaps them back and fails
 if the pattern ever changes. See the source contract.
 
+## Fix: runs without publish stayed RUNNING
+
+`pipeline_run(publish=())` (used by `clean`) wrote counts but never a final
+status, since only `ops.publish` set `SUCCESS`. Now such a run is set to
+`SUCCESS` in the same transaction as its counts (`FAILED` on exception, as
+before). Publishing runs are unchanged. Tests: 2 mock tests and 1 `db` test in
+`test_run.py`. The DB test runs in one rolled-back transaction, so it leaves no rows.
+
+The 5 runs already stuck (3 clean, 2 old `db-smoke-v1`) were closed as
+`FAILED` with a note by the one-off `infra/postgres/oneoff/2026-12-03_fail_stuck_runs.sql`
+(not a migration). It is dry-run by default, `-v apply=1` commits, and it is safe to
+re-run (`UPDATE 0`). It was applied to Zac's local DB on 2026-12-03.
+
 ## What's next
 
 - `gistar` job: all 5 windows × 4 variables, dense over the grid (see the Gi* universe
   proposal P1 in the contract).
 - `cluster` job: `cluster_id` per contract v1.1; all variables of a window in one publish.
-- Week-2 `clean` runs stay `RUNNING` forever (they never publish). Pre-existing;
-  decide whether clean should close its run as `FAILED`/`SUCCESS` another way.

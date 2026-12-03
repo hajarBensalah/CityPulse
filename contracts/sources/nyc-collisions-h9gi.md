@@ -1,7 +1,7 @@
 # Source Contract — NYC Motor Vehicle Collisions (h9gi-nx95)
 
 **Status:** Active  
-**Date:** 2026-12-02  
+**Date:** 2026-12-02 (CROSS/OFF swap added 2026-12-03)  
 **Author:** Zac (data platform)  
 **Dataset:** [Motor Vehicle Collisions — Crashes](https://data.cityofnewyork.us/Public-Safety/Motor-Vehicle-Collisions-Crashes/h9gi-nx95)  
 **Publisher:** NYC Open Data (NYPD)  
@@ -150,6 +150,27 @@ plus two totals (persons_injured, persons_killed).
   `BLVD`/`BOULEVARD`, numbered avenues as `3 AVENUE` vs `3RD AVENUE`.
 - **Rule:** `upper(trim(regexp_replace(street, '\\s+', ' ')))` as minimum
   normalization. Full abbreviation normalization is out of scope for v1.
+
+### CROSS / OFF swap (found 2026-12-03)
+
+In the published export (`rows.csv` and `v3 export.csv`), the values of
+**`CROSS STREET NAME` and `OFF STREET NAME` are swapped** relative to their
+headers: `CROSS` holds addresses (`2900 SOUTHERN BOULEVARD`, `PARKING LOT OF …`)
+and `OFF` holds the intersecting street (`BOLTON AVENUE` × `SOUND VIEW AVENUE`).
+
+| ON | raw CROSS | raw OFF | Rows (2,309,718) |
+|----|-----------|---------|------------------|
+| set | – | set | 1,420,465 (intersection) |
+| set | – | – | 377,071 |
+| – | set | – | 419,764 (address only) |
+| – | – | set | 346 |
+| – | – | – | 92,072 |
+| set | set | any | **0** |
+
+- **Rule (`collisions-clean-v2`):** clean swaps them back: raw `OFF` →
+  `cross_street_name`, raw `CROSS` → `off_street_name`.
+- **Guard:** clean fails the run if any row has both `ON` and raw `CROSS`;
+  that would mean the export changed and the swap must be re-checked.
 
 ---
 

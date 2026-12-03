@@ -1,0 +1,165 @@
+# File Tree: CityPulse
+
+**Generated:** 12/3/2026, 2:35:22 PM
+**Root Path:** `/home/zac/workspace/projects/school/CityPulse/CityPulse`
+
+```
+├── .claude
+│   ├── settings.json
+│   └── settings.local.json
+├── backend
+│   └── app
+│       ├── .mvn
+│       │   └── wrapper
+│       │       └── maven-wrapper.properties
+│       ├── src
+│       │   ├── main
+│       │   │   ├── java
+│       │   │   │   └── dev
+│       │   │   │       └── citypulse
+│       │   │   │           ├── api
+│       │   │   │           │   ├── DatabaseController.java
+│       │   │   │           │   └── HealthController.java
+│       │   │   │           ├── app
+│       │   │   │           │   └── CityPulseApplication.java
+│       │   │   │           ├── hotspots
+│       │   │   │           │   ├── CellMonthFact.java
+│       │   │   │           │   ├── CellMonthFactId.java
+│       │   │   │           │   └── CellMonthFactRepository.java
+│       │   │   │           ├── ops
+│       │   │   │           │   ├── PipelineRun.java
+│       │   │   │           │   └── PipelineRunRepository.java
+│       │   │   │           └── ref
+│       │   │   │               ├── H3Cell.java
+│       │   │   │               └── H3CellRepository.java
+│       │   │   └── resources
+│       │   │       ├── db
+│       │   │       │   └── migration
+│       │   │       │       ├── V1__schemas_roles.sql
+│       │   │       │       ├── V2__ref.sql
+│       │   │       │       ├── V3__ops.sql
+│       │   │       │       ├── V4__hotspots.sql
+│       │   │       │       ├── V5__staging.sql
+│       │   │       │       ├── V6__indexes.sql
+│       │   │       │       └── V7__publish_fn.sql
+│       │   │       ├── application.properties
+│       │   │       └── application.yml
+│       │   └── test
+│       │       └── java
+│       │           └── dev
+│       │               └── citypulse
+│       │                   └── app
+│       │                       ├── AppApplicationTests.java
+│       │                       └── DatabaseMigrationTest.java
+│       ├── .gitattributes
+│       ├── .gitignore
+│       ├── mvnw
+│       ├── mvnw.cmd
+│       └── pom.xml
+├── contracts
+│   ├── db
+│   │   ├── hotspots-v0.md
+│   │   └── hotspots-v1.md
+│   └── sources
+│       └── nyc-collisions-h9gi.md
+├── data-platform
+│   ├── ingestion
+│   │   ├── .pytest_cache
+│   │   │   ├── v
+│   │   │   ├── .gitignore
+│   │   │   ├── CACHEDIR.TAG
+│   │   │   └── README.md
+│   │   ├── .ruff_cache
+│   │   │   ├── 0.8.6
+│   │   │   │   ├── 14403493186435641686
+│   │   │   │   └── 4428218223315446510
+│   │   │   ├── .gitignore
+│   │   │   └── CACHEDIR.TAG
+│   │   ├── src
+│   │   │   └── citypulse_ingestion
+│   │   │       ├── __init__.py
+│   │   │       ├── download_collisions.py
+│   │   │       └── ingest.py
+│   │   ├── tests
+│   │   │   ├── __init__.py
+│   │   │   └── test_ingest.py
+│   │   ├── .dockerignore
+│   │   ├── Dockerfile
+│   │   ├── pyproject.toml
+│   │   └── uv.lock
+│   ├── notebooks
+│   │   └── 01_profile_crashes.ipynb
+│   ├── spark
+│   │   ├── .pytest_cache
+│   │   │   ├── v
+│   │   │   ├── .gitignore
+│   │   │   ├── CACHEDIR.TAG
+│   │   │   └── README.md
+│   │   ├── .ruff_cache
+│   │   │   ├── 0.8.6
+│   │   │   │   ├── 1389230959512445008
+│   │   │   │   └── 2932495313212265760
+│   │   │   ├── .gitignore
+│   │   │   └── CACHEDIR.TAG
+│   │   ├── src
+│   │   │   └── citypulse_spark
+│   │   │       ├── common
+│   │   │       │   ├── __init__.py
+│   │   │       │   ├── run.py
+│   │   │       │   └── session.py
+│   │   │       ├── jobs
+│   │   │       │   ├── __init__.py
+│   │   │       │   ├── clean_collisions.py
+│   │   │       │   ├── collisions.py
+│   │   │       │   ├── db_smoke.py
+│   │   │       │   ├── reference_geo.py
+│   │   │       │   └── smoke.py
+│   │   │       ├── transformations
+│   │   │       │   └── __init__.py
+│   │   │       └── __init__.py
+│   │   ├── tests
+│   │   │   ├── conftest.py
+│   │   │   ├── test_clean_collisions.py
+│   │   │   ├── test_db_smoke.py
+│   │   │   ├── test_run.py
+│   │   │   └── test_smoke.py
+│   │   ├── .dockerignore
+│   │   ├── Dockerfile
+│   │   ├── pyproject.toml
+│   │   └── uv.lock
+│   └── Makefile
+├── docs
+│   ├── adr
+│   │   └── 0004-spark-jobs-in-pyspark.md
+│   └── WEEK2-GUIDE.md
+├── graphify-out
+│   ├── 2026-12-03
+│   │   ├── .graphify_labels.json
+│   │   ├── GRAPH_REPORT.md
+│   │   ├── cost.json
+│   │   ├── graph.json
+│   │   └── manifest.json
+│   ├── .graphify_build_state.json
+│   ├── .graphify_labels.json
+│   ├── .graphify_labels.json.sig
+│   ├── .graphify_labels.pending.json
+│   ├── .graphify_partition_cache.json
+│   ├── .graphify_python
+│   ├── .graphify_root
+│   ├── GRAPH_REPORT.md
+│   ├── cost.json
+│   ├── graph.html
+│   ├── graph.json
+│   └── manifest.json
+├── infra
+│   └── postgres
+│       └── Dockerfile
+├── .env.example
+├── .gitattributes
+├── .gitignore
+├── README.md
+└── docker-compose.yml
+```
+
+---
+*Generated by FileTree Pro Extension*

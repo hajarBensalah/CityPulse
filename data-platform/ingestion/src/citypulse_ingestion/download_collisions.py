@@ -14,7 +14,7 @@ import json
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 DATASET_ID = "h9gi-nx95"
@@ -78,7 +78,7 @@ def download(out_dir: Path) -> None:
         "source": f"https://data.cityofnewyork.us/resource/{DATASET_ID}.json (paginated)",
         "dataset_id": DATASET_ID,
         "sha256": sha.hexdigest(),
-        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "retrieved_at": datetime.now(UTC).isoformat(),
         "file_bytes": csv_path.stat().st_size,
         "row_count": total_rows,
     }
@@ -89,7 +89,7 @@ def download(out_dir: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
     parser.add_argument(
         "--out-dir",
         type=Path,

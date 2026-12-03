@@ -129,7 +129,8 @@ plus two totals (persons_injured, persons_killed).
 - `crash_time`: TIME, format `H:MM` in CSV (no leading zero, 24-hour).
 - **Rule:** Parse `crash_date + crash_time` into a TIMESTAMP in
   `America/New_York`. Rows with unparseable dates are rejected
-  (`UNPARSEABLE_DATE`).
+  (`INVALID_DATE`). The SODA export sends `crash_date` as
+  `YYYY-MM-DDT00:00:00.000`; only its first 10 characters are parsed.
 - **Month:** Derived as first-of-month from `crash_date`.
 
 ---
@@ -159,7 +160,8 @@ Only these conditions cause a row to be dropped entirely:
 | Reason | Description | Expected count |
 |--------|-------------|----------------|
 | `DUPLICATE_ID` | Same `collision_id` appears more than once (keep first) | 0 (none in profiling) |
-| `UNPARSEABLE_DATE` | `crash_date` cannot be parsed as a valid date | 0 expected |
+| `MISSING_ID` | `collision_id` is null | 0 expected |
+| `INVALID_DATE` | `crash_date` cannot be parsed as a valid date | 0 expected |
 | `NEGATIVE_COUNT` | Any injury/death count column is negative | 0 (none in profiling) |
 
 Everything else (null coords, mismatched totals, null borough) is handled

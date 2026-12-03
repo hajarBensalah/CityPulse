@@ -2,7 +2,6 @@
   "1": "Data Ingestion Pipeline",
   "2": "Collision Cleaning Job",
   "3": "Backend Test Suite",
-  "4": "Pipeline Run Context",
   "5": "Spring Boot Config",
   "6": "Kafka Broker Config",
   "7": "Data Contracts & Docs",

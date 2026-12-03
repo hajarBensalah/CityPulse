@@ -50,17 +50,17 @@ def _sha256(path: Path) -> str:
 
 
 class TestDuplicateChecksum:
-    """If (source, checksum) already exists, _register_snapshot returns None."""
+    """If (source, checksum) already exists, _register_snapshot returns the existing id."""
 
-    def test_duplicate_returns_none(self, sample_csv):
+    def test_duplicate_returns_existing_id(self, sample_csv):
         checksum = _sha256(sample_csv)
 
         mock_conn = MagicMock()
         mock_cursor = MagicMock()
         mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
         mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
-        # Simulate existing row found
-        mock_cursor.fetchone.return_value = ("existing-uuid",)
+        # INSERT ... ON CONFLICT DO NOTHING returns nothing; the SELECT finds the old row
+        mock_cursor.fetchone.side_effect = [None, ("existing-uuid",)]
 
         with patch(
             "citypulse_ingestion.ingest._get_db_conn", return_value=mock_conn
@@ -75,7 +75,7 @@ class TestDuplicateChecksum:
                 row_count=2,
                 data_as_of=None,
             )
-            assert result is None
+            assert result == ("existing-uuid", False)
 
     def test_new_checksum_returns_id(self, sample_csv):
         checksum = _sha256(sample_csv)
@@ -84,7 +84,7 @@ class TestDuplicateChecksum:
         mock_cursor = MagicMock()
         mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cursor)
         mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
-        mock_cursor.fetchone.return_value = None
+        mock_cursor.fetchone.return_value = ("new-uuid",)
 
         with patch(
             "citypulse_ingestion.ingest._get_db_conn", return_value=mock_conn
@@ -99,8 +99,8 @@ class TestDuplicateChecksum:
                 row_count=2,
                 data_as_of=None,
             )
-            assert result is not None
-            mock_cursor.execute.assert_called()
+            assert result == ("new-uuid", True)
+            assert mock_cursor.execute.call_count == 1
 
 
 class TestPartialDownload:
@@ -142,6 +142,15 @@ class TestMaxCrashDate:
         from citypulse_ingestion.ingest import _max_crash_date_csv
 
         assert _max_crash_date_csv(sample_csv) == date(2026, 12, 1)
+
+    def test_soda_iso_timestamp(self, tmp_path):
+        from datetime import date
+
+        from citypulse_ingestion.ingest import _max_crash_date_csv
+
+        path = tmp_path / "crashes.csv"
+        path.write_text("crash_date\n2021-09-11T00:00:00.000\n2022-03-26T00:00:00.000\n")
+        assert _max_crash_date_csv(path) == date(2022, 3, 26)
 
 
 class TestGeojsonFeatureCount:

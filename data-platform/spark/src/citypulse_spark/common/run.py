@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import traceback
 from collections import defaultdict
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from importlib.metadata import version as pkg_version
 from uuid import UUID, uuid4
 
@@ -88,7 +88,7 @@ def pipeline_run(
                    (run_id, job, git_sha, spark_version, sedona_version,
                     method_version, grid_version, h3_resolution,
                     snapshot_id, status, started_at)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'RUNNING', %s)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'RUNNING', now())""",
                 (
                     str(run_id),
                     job,
@@ -99,7 +99,6 @@ def pipeline_run(
                     grid_version,
                     h3_resolution,
                     str(snapshot_id),
-                    datetime.now(UTC),
                 ),
             )
         conn.commit()
@@ -123,19 +122,21 @@ def pipeline_run(
                     )
         conn.commit()
 
-    except Exception as exc:
+    except BaseException as exc:  # incl. KeyboardInterrupt: never leave the run RUNNING
         error_msg = f"{type(exc).__name__}: {exc}\n{traceback.format_exc()[-500:]}"
         try:
+            conn.rollback()  # a failed statement aborts the txn; the UPDATE needs a fresh one
             with conn.cursor() as cur:
                 cur.execute(
                     """UPDATE ops.pipeline_run
-                       SET status = 'FAILED', finished_at = %s, error_message = %s
+                       SET status = 'FAILED', finished_at = now(), error_message = %s
                        WHERE run_id = %s""",
-                    (datetime.now(UTC), error_msg, str(run_id)),
+                    (error_msg, str(run_id)),
                 )
             conn.commit()
-        except Exception:
-            pass
+        except Exception as mark_exc:
+            # Don't mask the root cause; just say the run row may still read RUNNING.
+            print(f"WARN: could not mark run {run_id} FAILED: {mark_exc}", file=sys.stderr)
         raise
     finally:
         conn.close()

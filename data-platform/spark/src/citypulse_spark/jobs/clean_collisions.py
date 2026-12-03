@@ -1,12 +1,12 @@
 """Clean Motor Vehicle Collisions: raw CSV → validated Parquet (bronze → silver).
 
-Reads from lake/raw/collisions/<date>/crashes.csv, applies the source contract
-rules, and writes to lake/clean/collisions/snapshot=<snapshot_id>/ partitioned
-by year. Records lineage via pipeline_run.
+Reads from <lake>/raw/collisions/<date>/crashes.csv, applies the source contract
+rules, and writes to <lake>/clean/collisions/snapshot=<snapshot_id>/ partitioned
+by year. Records lineage via pipeline_run. <lake> is $CITYPULSE_LAKE_ROOT.
 
 Usage:
     python -m citypulse_spark.jobs.clean_collisions \
-        --snapshot-id <uuid> --raw-path lake/raw/collisions/2026-12-01
+        --snapshot-id <uuid> --raw-path raw/collisions/2026-12-01
 """
 
 from __future__ import annotations
@@ -14,15 +14,15 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from uuid import UUID
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import IntegerType
+from pyspark.sql.window import Window
 
 from citypulse_spark.common.run import pipeline_run
-from citypulse_spark.common.session import get_spark
-
-LAKE_ROOT = os.environ.get("CITYPULSE_LAKE_ROOT", "../lake")
+from citypulse_spark.common.session import LAKE_ROOT, get_spark, lake_path
 
 NYC_LAT_MIN, NYC_LAT_MAX = 40.49, 40.92
 NYC_LON_MIN, NYC_LON_MAX = -74.27, -73.68
@@ -73,25 +73,24 @@ def _rename_injury_columns(df: DataFrame) -> DataFrame:
 
 
 def _cast_counts(df: DataFrame) -> DataFrame:
+    # try_cast: Spark 4 is ANSI by default, so a plain cast of junk text kills the job.
     for col_name in COUNT_COLUMNS + ["persons_injured_raw", "persons_killed_raw"]:
         if col_name in df.columns:
-            df = df.withColumn(col_name, F.col(col_name).cast(IntegerType()))
+            df = df.withColumn(col_name, F.col(col_name).try_cast(IntegerType()))
+    for col_name in ["latitude", "longitude"]:
+        if col_name in df.columns:
+            df = df.withColumn(col_name, F.col(col_name).try_cast("double"))
     return df
 
 
 def _parse_datetime(df: DataFrame) -> DataFrame:
+    # CSV export: MM/dd/yyyy; SODA: 2021-09-11T00:00:00.000. Both carry the date in 10 chars.
+    date_time = F.concat_ws(" ", F.substring("crash_date", 1, 10), F.col("crash_time"))
+    # try_: under ANSI, to_timestamp raises instead of returning NULL for the other format.
     return df.withColumn(
-        "crash_datetime",
-        F.to_timestamp(
-            F.concat_ws(" ", F.col("crash_date"), F.col("crash_time")),
-            "MM/dd/yyyy H:mm",
-        ),
+        "crash_datetime", F.try_to_timestamp(date_time, F.lit("MM/dd/yyyy H:mm")),
     ).withColumn(
-        "crash_datetime_alt",
-        F.to_timestamp(
-            F.concat_ws(" ", F.col("crash_date"), F.col("crash_time")),
-            "yyyy-MM-dd H:mm",
-        ),
+        "crash_datetime_alt", F.try_to_timestamp(date_time, F.lit("yyyy-MM-dd H:mm")),
     ).withColumn(
         "crash_datetime",
         F.coalesce(F.col("crash_datetime"), F.col("crash_datetime_alt")),
@@ -162,6 +161,11 @@ def _normalize_streets(df: DataFrame) -> DataFrame:
 
 
 def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
+    csv_file = os.path.join(lake_path(raw_path), "crashes.csv")
+    # Fail before opening a pipeline_run, so a typo doesn't leave a FAILED run behind.
+    if not os.path.isfile(csv_file):
+        raise SystemExit(f"Raw file not found: {csv_file} (lake root: {LAKE_ROOT})")
+
     run_ctx = pipeline_run(
         job="collisions",
         snapshot_id=snapshot_id,
@@ -169,7 +173,6 @@ def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
     )
 
     with run_ctx as run:
-        csv_file = os.path.join(raw_path, "crashes.csv")
         df = spark.read.option("header", "true").option("inferSchema", "false").csv(csv_file)
 
         df = _snake_case_columns(df)
@@ -183,18 +186,25 @@ def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
 
         # --- Rejections ---
 
-        # 1. UNPARSEABLE_DATE
+        # Reason codes must be in ops.pipeline_rejection's CHECK list.
+        # 0. MISSING_ID (else null ids would all be grouped as one DUPLICATE_ID set)
+        n_missing = df.filter(F.col("collision_id").isNull()).count()
+        if n_missing > 0:
+            run.reject("MISSING_ID", n_missing)
+        df = df.filter(F.col("collision_id").isNotNull())
+
+        # 1. INVALID_DATE
         df = _parse_datetime(df)
-        unparseable = df.filter(F.col("crash_datetime").isNull())
-        n_unparseable = unparseable.count()
+        n_unparseable = df.filter(F.col("crash_datetime").isNull()).count()
         if n_unparseable > 0:
-            run.reject("UNPARSEABLE_DATE", n_unparseable)
+            run.reject("INVALID_DATE", n_unparseable)
         df = df.filter(F.col("crash_datetime").isNotNull())
 
         # 2. NEGATIVE_COUNT
         negative_cond = F.lit(False)
         for col_name in COUNT_COLUMNS:
-            negative_cond = negative_cond | (F.col(col_name) < 0)
+            # null-safe: a NULL here would drop the row from both filters below
+            negative_cond = negative_cond | F.coalesce(F.col(col_name) < 0, F.lit(False))
         negatives = df.filter(negative_cond)
         n_negatives = negatives.count()
         if n_negatives > 0:
@@ -202,8 +212,7 @@ def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
         df = df.filter(~negative_cond)
 
         # 3. DUPLICATE_ID
-        window = __import__("pyspark.sql.window", fromlist=["Window"]).Window
-        w = window.partitionBy("collision_id").orderBy("crash_datetime")
+        w = Window.partitionBy("collision_id").orderBy("crash_datetime")
         df = df.withColumn("_row_num", F.row_number().over(w))
         n_dupes = df.filter(F.col("_row_num") > 1).count()
         if n_dupes > 0:
@@ -215,10 +224,6 @@ def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
         df = _add_location_status(df)
         df = _normalize_borough(df)
         df = _normalize_streets(df)
-
-        # Cast latitude/longitude to double
-        df = df.withColumn("latitude", F.col("latitude").cast("double"))
-        df = df.withColumn("longitude", F.col("longitude").cast("double"))
 
         valid_count = df.count()
         run.rows_valid = valid_count
@@ -244,13 +249,15 @@ def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--snapshot-id", required=True, help="UUID from ops.source_snapshot")
-    parser.add_argument("--raw-path", required=True, help="Path to lake/raw/collisions/<date>")
+    parser.add_argument("--snapshot-id", required=True, type=UUID,
+                        help="UUID from ops.source_snapshot")
+    parser.add_argument("--raw-path", required=True,
+                        help="raw/collisions/<date>, relative to the lake root, or absolute")
     args = parser.parse_args()
 
     spark = get_spark("citypulse-clean-collisions")
     try:
-        clean(spark, args.raw_path, args.snapshot_id)
+        clean(spark, args.raw_path, str(args.snapshot_id))
     finally:
         spark.stop()
 

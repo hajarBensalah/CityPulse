@@ -236,3 +236,25 @@ class TestOutputIdempotency:
 
         result = spark.read.parquet(output_path)
         assert result.count() == 2
+
+
+class TestSodaDates:
+    """SODA exports crash_date as an ISO timestamp; it must parse like the CSV format."""
+
+    def test_iso_timestamp_date_parses(self, spark):
+        from citypulse_spark.jobs.clean_collisions import _parse_datetime
+
+        rows = [_make_row(crash_date="2021-09-11T00:00:00.000", crash_time="2:39")]
+        df = _parse_datetime(spark.createDataFrame(rows, schema=SCHEMA))
+        got = df.select(F.date_format("crash_datetime", "yyyy-MM-dd HH:mm")).first()[0]
+        assert got == "2021-09-11 02:39"
+
+
+class TestLakePath:
+    def test_relative_forms_resolve_under_lake_root(self, monkeypatch):
+        from citypulse_spark.common import session
+
+        monkeypatch.setattr(session, "LAKE_ROOT", "/lake")
+        for p in ["raw/c/d", "lake/raw/c/d", "../lake/raw/c/d", "data-platform/lake/raw/c/d"]:
+            assert session.lake_path(p) == "/lake/raw/c/d"
+        assert session.lake_path("/elsewhere/raw") == "/elsewhere/raw"

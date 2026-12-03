@@ -20,9 +20,9 @@ import urllib.request
 from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import uuid4
-from dotenv import load_dotenv
 
 import psycopg2
+from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 load_dotenv(PROJECT_ROOT / ".env")
@@ -89,11 +89,12 @@ def _max_crash_date_csv(path: Path) -> date | None:
             raw = row.get("CRASH DATE") or row.get("crash_date")
             if not raw:
                 continue
+            raw = raw.strip()[:10]  # SODA sends 2021-09-11T00:00:00.000
             try:
-                dt = datetime.strptime(raw.strip(), "%m/%d/%Y").date()
+                dt = datetime.strptime(raw, "%m/%d/%Y").date()
             except ValueError:
                 try:
-                    dt = datetime.strptime(raw.strip(), "%Y-%m-%d").date()
+                    dt = datetime.strptime(raw, "%Y-%m-%d").date()
                 except ValueError:
                     continue
             if max_dt is None or dt > max_dt:
@@ -108,32 +109,46 @@ def _register_snapshot(
     fmt: str,
     row_count: int,
     data_as_of: date | None,
-) -> str | None:
-    """Insert into ops.source_snapshot. Returns snapshot_id or None if unchanged."""
+) -> tuple[str, bool]:
+    """Insert into ops.source_snapshot; idempotent on (source, checksum).
+
+    Returns (snapshot_id, created). An unchanged file returns the existing id.
+    """
     conn = _get_db_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                "SELECT snapshot_id FROM ops.source_snapshot WHERE source = %s AND checksum = %s",
-                (source, checksum),
-            )
-            existing = cur.fetchone()
-            if existing:
-                return None
-
-            snapshot_id = str(uuid4())
+            # ON CONFLICT closes the race a SELECT-then-INSERT would leave open.
             cur.execute(
                 """INSERT INTO ops.source_snapshot
                    (snapshot_id, source, source_uri, format,
                     checksum, retrieved_at, data_as_of, row_count)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                (snapshot_id, source, source_uri, fmt, checksum,
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (source, checksum) DO NOTHING
+                   RETURNING snapshot_id""",
+                (str(uuid4()), source, source_uri, fmt, checksum,
                  datetime.now(UTC), data_as_of, row_count),
             )
+            row = cur.fetchone()
+            created = row is not None
+            if not created:
+                cur.execute(
+                    "SELECT snapshot_id FROM ops.source_snapshot"
+                    " WHERE source = %s AND checksum = %s",
+                    (source, checksum),
+                )
+                row = cur.fetchone()
         conn.commit()
-        return snapshot_id
+        return str(row[0]), created
     finally:
         conn.close()
+
+
+def _report_snapshot(snapshot_id: str, created: bool, out_dir: Path, clean_cmd: bool) -> None:
+    state = "Registered" if created else "Unchanged: (source, checksum) already registered as"
+    print(f"{state} snapshot_id={snapshot_id}", file=sys.stderr)
+    if clean_cmd:
+        rel = out_dir.relative_to(LAKE_ROOT)
+        print(f"Next: make clean SNAPSHOT_ID={snapshot_id} RAW_PATH={rel}", file=sys.stderr)
 
 
 def _download_url(url: str, dest: Path, label: str) -> None:
@@ -179,7 +194,10 @@ def _download_soda_paginated(dest: Path) -> int:
                 break
 
             if writer is None:
-                fieldnames = list(rows[0].keys())
+                # SODA omits null fields per row, so take the union over the first page.
+                # shortcut: a column null on all of page 1 is dropped; fetch the dataset
+                # schema (/api/views/<id>.json) if that ever bites.
+                fieldnames = list(dict.fromkeys(k for r in rows for k in r))
                 writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
                 writer.writeheader()
 
@@ -238,7 +256,7 @@ def ingest_collisions(method: str) -> None:
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
-    snapshot_id = _register_snapshot(
+    snapshot_id, created = _register_snapshot(
         source=f"nyc-collisions-{COLLISIONS_DATASET_ID}",
         checksum=checksum,
         source_uri=source_uri,
@@ -246,14 +264,7 @@ def ingest_collisions(method: str) -> None:
         row_count=row_count,
         data_as_of=data_as_of,
     )
-
-    if snapshot_id is None:
-        print(
-            "Unchanged: (source, checksum) already exists.",
-            file=sys.stderr,
-        )
-    else:
-        print(f"Registered snapshot_id={snapshot_id}", file=sys.stderr)
+    _report_snapshot(snapshot_id, created, out_dir, clean_cmd=True)
 
 
 def ingest_nta() -> None:
@@ -288,7 +299,7 @@ def ingest_nta() -> None:
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
-    snapshot_id = _register_snapshot(
+    snapshot_id, created = _register_snapshot(
         source=f"nyc-nta-{NTA_DATASET_ID}",
         checksum=checksum,
         source_uri=NTA_GEOJSON_URL,
@@ -296,14 +307,7 @@ def ingest_nta() -> None:
         row_count=row_count,
         data_as_of=None,
     )
-
-    if snapshot_id is None:
-        print(
-            "Unchanged: (source, checksum) already exists.",
-            file=sys.stderr,
-        )
-    else:
-        print(f"Registered snapshot_id={snapshot_id}", file=sys.stderr)
+    _report_snapshot(snapshot_id, created, out_dir, clean_cmd=False)
 
 
 def main() -> None:

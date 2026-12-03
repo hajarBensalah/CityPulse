@@ -149,16 +149,10 @@
     "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
-  "data-platform/ingestion/src/citypulse_ingestion/download_collisions.py": {
-    "mtime": 1796246602.2129335,
-    "seen": 1796294939.5777214,
-    "ast_hash": "650b96ef4a168eae19a9fd1b53e2bacf",
-    "semantic_hash": "650b96ef4a168eae19a9fd1b53e2bacf"
-  },
   "data-platform/ingestion/src/citypulse_ingestion/ingest.py": {
-    "mtime": 1796300506.362463,
-    "seen": 1796308412.4274907,
-    "ast_hash": "428b6c511b9c270d8c3dc79cefaecaae",
+    "mtime": 1796309657.5416775,
+    "seen": 1796310155.4453673,
+    "ast_hash": "20b4740849eaa689a33d209e755d3c00",
     "semantic_hash": ""
   },
   "data-platform/ingestion/tests/__init__.py": {
@@ -168,10 +162,10 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "data-platform/ingestion/tests/test_ingest.py": {
-    "mtime": 1796246602.2099338,
-    "seen": 1796294939.5777373,
-    "ast_hash": "8550eb7c987ad81e1d4541305230cf3c",
-    "semantic_hash": "8550eb7c987ad81e1d4541305230cf3c"
+    "mtime": 1796309542.9120622,
+    "seen": 1796310155.4454346,
+    "ast_hash": "33399191eed55973eca7cfb358a67aa3",
+    "semantic_hash": ""
   },
   "data-platform/spark/pyproject.toml": {
     "mtime": 1796246265.0059369,
@@ -192,16 +186,16 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "data-platform/spark/src/citypulse_spark/common/run.py": {
-    "mtime": 1796246638.2959332,
-    "seen": 1796294939.5777578,
-    "ast_hash": "4d38474c02a7f44eb1cef9350654d57a",
-    "semantic_hash": "4d38474c02a7f44eb1cef9350654d57a"
+    "mtime": 1796309921.861278,
+    "seen": 1796310155.4456372,
+    "ast_hash": "930bb5366591c4e65707c3fa538bee0b",
+    "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/common/session.py": {
-    "mtime": 1796246344.9719362,
-    "seen": 1796294939.577763,
-    "ast_hash": "3abfc1910b89a98ceb61dd4e2fbe342c",
-    "semantic_hash": "3abfc1910b89a98ceb61dd4e2fbe342c"
+    "mtime": 1796309461.4000616,
+    "seen": 1796310155.445639,
+    "ast_hash": "e206c6b0ba0a78fb806309049e613ebf",
+    "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/__init__.py": {
     "mtime": 1796072238.23596,
@@ -210,10 +204,10 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "data-platform/spark/src/citypulse_spark/jobs/clean_collisions.py": {
-    "mtime": 1796246638.2979333,
-    "seen": 1796294939.5777736,
-    "ast_hash": "eec57490f9c1a79faa89b4edfd39a96b",
-    "semantic_hash": "eec57490f9c1a79faa89b4edfd39a96b"
+    "mtime": 1796309739.7057238,
+    "seen": 1796310155.4457128,
+    "ast_hash": "00537c4b4cc12699891a3d5127ba99cf",
+    "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/collisions.py": {
     "mtime": 1796072440.961958,
@@ -222,9 +216,9 @@
     "semantic_hash": "1e85f90680bad75831164aa516cff839"
   },
   "data-platform/spark/src/citypulse_spark/jobs/db_smoke.py": {
-    "mtime": 1796308069.2530484,
-    "seen": 1796308412.4275494,
-    "ast_hash": "093ae97c843ec0d3f88fec07bc214092",
+    "mtime": 1796309921.8608348,
+    "seen": 1796310155.4457865,
+    "ast_hash": "415769bcd80959ae9d7245fd5baedd4d",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/reference_geo.py": {
@@ -234,10 +228,10 @@
     "semantic_hash": "a66dbb8dc8338e2bdb07e0b719c6268f"
   },
   "data-platform/spark/src/citypulse_spark/jobs/smoke.py": {
-    "mtime": 1796073596.3749468,
-    "seen": 1796294939.5777946,
-    "ast_hash": "645ff1d087996a115af37a0f38dcf626",
-    "semantic_hash": "645ff1d087996a115af37a0f38dcf626"
+    "mtime": 1796309522.701411,
+    "seen": 1796310155.4458604,
+    "ast_hash": "66931d3904a3fe58d04c06d9b6703b9d",
+    "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/transformations/__init__.py": {
     "mtime": 1796072238.17096,
@@ -252,10 +246,10 @@
     "semantic_hash": "7d4dc6d02495fceb122378cdf656dd74"
   },
   "data-platform/spark/tests/test_clean_collisions.py": {
-    "mtime": 1796246684.5529327,
-    "seen": 1796294939.5778105,
-    "ast_hash": "2ada9de4c2266060f0d3c2fce031dd5d",
-    "semantic_hash": "2ada9de4c2266060f0d3c2fce031dd5d"
+    "mtime": 1796309815.14061,
+    "seen": 1796310155.4459984,
+    "ast_hash": "7ee83aacea8dea0b7fd4d4195d115393",
+    "semantic_hash": ""
   },
   "data-platform/spark/tests/test_db_smoke.py": {
     "mtime": 1796246464.431718,
@@ -264,10 +258,10 @@
     "semantic_hash": "72779d9b596eb0613cd917beaee7974f"
   },
   "data-platform/spark/tests/test_run.py": {
-    "mtime": 1796246638.2889333,
-    "seen": 1796294939.5778236,
-    "ast_hash": "6a39aba782fe21de93634263656417f2",
-    "semantic_hash": "6a39aba782fe21de93634263656417f2"
+    "mtime": 1796309543.2089996,
+    "seen": 1796310155.4460642,
+    "ast_hash": "338dad441f0827350b03b1b304be536b",
+    "semantic_hash": ""
   },
   "data-platform/spark/tests/test_smoke.py": {
     "mtime": 1796246692.9174535,
@@ -294,21 +288,21 @@
     "semantic_hash": "2ef56486c579e561bd317089297568be"
   },
   "contracts/db/hotspots-v1.md": {
-    "mtime": 1796242437.8140152,
-    "seen": 1796294939.57785,
-    "ast_hash": "ab733ecf986edfdee9650a32e54dfaf2",
-    "semantic_hash": "ab733ecf986edfdee9650a32e54dfaf2"
+    "mtime": 1796310150.3671298,
+    "seen": 1796310155.4463575,
+    "ast_hash": "2ccf87920aec02eca1e61e4cb872c927",
+    "semantic_hash": ""
   },
   "contracts/sources/nyc-collisions-h9gi.md": {
-    "mtime": 1796246170.563019,
-    "seen": 1796294939.5778556,
-    "ast_hash": "52f6e332316092a5a5e12c874ef91122",
-    "semantic_hash": "52f6e332316092a5a5e12c874ef91122"
+    "mtime": 1796310150.3643062,
+    "seen": 1796310155.4463599,
+    "ast_hash": "7eea534695444664e7de731ccc047b4b",
+    "semantic_hash": ""
   },
   "docs/WEEK2-GUIDE.md": {
-    "mtime": 1796299427.4896529,
-    "seen": 1796299428.6504302,
-    "ast_hash": "521ed1afa6a915d4b4d63d3b2e129049",
+    "mtime": 1796310150.3653202,
+    "seen": 1796310155.4463618,
+    "ast_hash": "068272a3d8416b35e523c412c6b51aa2",
     "semantic_hash": ""
   },
   "docs/adr/0004-spark-jobs-in-pyspark.md": {

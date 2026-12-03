@@ -109,7 +109,9 @@ Pre-computed H3 resolution-9 grid covering the NYC bounding box, joined to NTAs.
 - `CHECK ((nta_code IS NULL) = (borough IS NULL))`
 
 **Indexes:** GiST on `geom`; B-tree on `nta_code`  
-**Writer:** Spark (`reference_geo` job, via staging)  
+**Writer:** Flyway `V8` seeds the bare grid (`nta_code`/`borough` null) from
+the padded NYC bbox; Spark (`reference_geo` job, via staging) later fills
+`nta_code`/`borough` through `ops.publish`'s upsert.  
 **Reader:** Backend (lookups, map rendering, spatial aggregation)
 
 **Coverage rule:** the grid covers the whole NYC bounding box, not just land,

@@ -1,4 +1,4 @@
-backend : ton application Java Spring Boot.
+HotspotsEndpointITbackend : ton application Java Spring Boot.
 frontend : ton application React.
 data-platform/ingestion : les scripts Python qui récupèrent les données.
 data-platform/spark : les traitements Spark et Sedona.
@@ -242,6 +242,8 @@ Quatre questions se posent. Pour chacune, je compare les options pertinentes **p
 Un **monolithe modulaire Spring Boot**, organisé par cas d’utilisation avec une architecture hexagonale à l’intérieur de chaque module, alimenté par une **plateforme de données** (ingestion Python, jobs Spark et Sedona, Kafka) découplée par des contrats de données, avec **PostGIS** comme point de rencontre.
 
 ### 5.2 Pourquoi c’est la plus adaptée
+
+> **Note ADR-0004 (2026-12-02) :** Les jobs Spark sont écrits en **PySpark** (Python), pas en Java. Le point (b) du paragraphe ci-dessous est caduc : il n’y a pas de partage de noyau métier avec Spark. Les règles métier restent intégralement en Java dans le backend. Voir ADR-0004 dans .
 
 1. **Deux natures de charge, deux déploiements.** Le calcul lourd est intermittent (Spark) ; la lecture est légère et continue (API). On les sépare là où cela compte, et seulement là.
 2. **Les règles métier se testent seules.** Un test unitaire vérifie le lissage d’un taux sans démarrer de base ni de Spark.
@@ -647,6 +649,8 @@ usecase-cyclist-risk/src/main/java/dev/citypulse/cyclistrisk/
 
 ### 9.3 La plateforme de données
 
+> **Note ADR-0004 (2026-12-02) :** Les modules ,  et tous les jobs (, , , ) sont écrits en **PySpark**, pas en Java/Maven. La structure de dossiers ci-dessous reste identique ; seul le langage change.
+
 ```
 data-platform/ingestion/
 ├── pyproject.toml
@@ -951,8 +955,8 @@ Les utilisateurs de connexion sont créés **hors migrations**, par exemple :
 
 ```sql
 -- À exécuter en tant que citypulse (superuser) après les migrations
-CREATE USER spark_writer  PASSWORD ‘changeme’ IN ROLE citypulse_writer;
-CREATE USER api_reader    PASSWORD ‘changeme’ IN ROLE citypulse_reader;
+CREATE USER spark_writer  PASSWORD 'changeme' IN ROLE citypulse_writer;
+CREATE USER api_reader    PASSWORD 'changeme' IN ROLE citypulse_reader;
 ```
 
 Ajoutez ces commandes à votre script d’initialisation Docker ou à votre gestionnaire de secrets.
@@ -989,13 +993,13 @@ DB_PASSWORD=<mot-de-passe-reader>
 
 ```
 1. INSERT ops.source_snapshot         (ou réutiliser via UNIQUE(source, checksum))
-2. INSERT ops.pipeline_run            status=’RUNNING’
+2. INSERT ops.pipeline_run            status='RUNNING'
 3. df.write.jdbc → staging.<table>   (une ou plusieurs tables, avec run_id)
 4. UPDATE ops.pipeline_run            SET rows_read, rows_valid, rows_rejected
    INSERT ops.pipeline_rejection      (motifs détaillés)
-5. SELECT ops.publish(:run_id, ARRAY[‘hotspots.cell_month_fact’, …])
+5. SELECT ops.publish(:run_id, ARRAY['hotspots.cell_month_fact', …])
    -- En cas d’erreur :
-   UPDATE ops.pipeline_run SET status=’FAILED’, finished_at=now(), error_message=…
+   UPDATE ops.pipeline_run SET status='FAILED', finished_at=now(), error_message=…
 ```
 
 `ops.publish()` valide, publie atomiquement et passe le run à `SUCCESS` en une seule transaction.
@@ -1029,3 +1033,125 @@ Les tests vérifient :
 | 5 | `ops.pipeline_rejection` | Décompte des rejets par motif, pas seulement un total |
 | 6 | `ops.pipeline_run` : `grid_version`, `h3_resolution`, `error_message` ajoutés | Traçabilité de la grille sans répéter la version sur chaque ligne de faits |
 | 7 | Signature de `ops.publish` : `(UUID, TEXT[])` | Prend toutes les tables d’un run en un seul appel ; le run passe à `SUCCESS` exactement une fois |
+
+---
+
+## 14. Backend — démarrage et endpoints
+
+### 14.1 Prérequis
+
+- Java 21 (vérifier avec `java -version`)
+- Maven 3.9+ (ou utiliser le wrapper `./mvnw` / `mvnw.cmd`)
+- Docker Desktop (pour les tests d’intégration Testcontainers)
+- PostgreSQL 17 avec les extensions PostGIS et H3 (ou utiliser Docker Compose)
+
+### 14.2 Démarrage local
+
+```bash
+# 1. Copier les variables d’environnement
+cp .env.example .env
+# Éditer .env : DB_URL, DB_USERNAME, DB_PASSWORD
+
+# 2. Démarrer la base de données (Docker Compose)
+docker compose up -d
+
+# 3. Compiler et lancer le backend depuis le répertoire backend/
+cd backend
+./mvnw spring-boot:run -pl app
+
+# L’application démarre sur http://localhost:8080
+# Swagger UI : http://localhost:8080/swagger-ui.html
+# Actuator health : http://localhost:8080/actuator/health
+```
+
+### 14.3 Variables d’environnement
+
+| Variable | Défaut | Description |
+|----------|--------|-------------|
+| `DB_URL` | `jdbc:postgresql://localhost:5432/citypulse` | URL JDBC complète |
+| `DB_USERNAME` | `api_reader` | Rôle de lecture (accès limité) |
+| `DB_PASSWORD` | — | Mot de passe de `DB_USERNAME` |
+| `FLYWAY_USERNAME` | valeur de `DB_USERNAME` | Rôle Flyway (droits DDL requis) |
+| `FLYWAY_PASSWORD` | valeur de `DB_PASSWORD` | Mot de passe du rôle Flyway |
+| `FRESHNESS_STALE_DAYS` | `14` | Seuil (jours) pour qualifier une source comme STALE |
+
+### 14.4 Lancer les tests
+
+```bash
+cd backend
+# Tests unitaires uniquement (sans Docker)
+./mvnw test -pl shared-kernel
+
+# Tests d’intégration (lance Testcontainers — Docker requis)
+./mvnw verify -pl app
+```
+
+### 14.5 Liste des endpoints (Semaine 2)
+
+#### Platform — surveillance des pipelines
+
+| Méthode | URL | Description |
+|---------|-----|-------------|
+| `GET` | `/api/v1/platform/runs` | Dernières exécutions de pipeline (`?job=&limit=`) |
+| `GET` | `/api/v1/platform/freshness` | Fraîcheur des données par source + run publié |
+| `GET` | `/actuator/health` | Santé de l’application (inclut la base) |
+
+**Paramètres `GET /api/v1/platform/runs` :**
+- `job` *(optionnel)* — filtre par nom de job (`collisions`, `reference_geo`, etc.)
+- `limit` *(défaut 20, max 100)* — nombre de lignes retournées
+
+#### Hotspots — données brutes (sans scoring)
+
+| Méthode | URL | Description |
+|---------|-----|-------------|
+| `GET` | `/api/v1/hotspots/cells/{cellId}/months` | Comptages mensuels pour une cellule H3 (`?from=&to=`) |
+| `GET` | `/api/v1/hotspots/data-quality` | Part non localisée + flags complétude par mois (`?borough=`) |
+
+**Paramètres `GET /api/v1/hotspots/cells/{cellId}/months` :**
+- `cellId` — identifiant H3 résolution 9, 15 caractères hexadécimaux minuscules (ex. `892a100d67bffff`)
+- `from` — date ISO 8601 (premier du mois, ex. `2026-01-01`)
+- `to` — date ISO 8601 (premier du mois, ex. `2026-10-01`)
+
+**Exemple de réponse `GET /api/v1/hotspots/cells/892a100d67bffff/months?from=2026-09-01&to=2026-10-01` :**
+
+```json
+{
+  "cellId": "892a100d67bffff",
+  "nature": "OBSERVED",
+  "provenance": {
+    "runId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    "publishedAt": "2026-11-01T10:10:00Z",
+    "dataAsOf": "2026-10-31"
+  },
+  "months": [
+    { "month": "2026-09-01", "nFatal": 0, "nInjury": 1, "nNoInjury": 4, "nCyclistHurt": 1 },
+    { "month": "2026-10-01", "nFatal": 2, "nInjury": 6, "nNoInjury": 8, "nCyclistHurt": 4 }
+  ]
+}
+```
+
+**Codes d’erreur (RFC 9457 `application/problem+json`) :**
+
+| Code | Titre | Déclencheur |
+|------|-------|-------------|
+| `400` | `Invalid Cell ID` | Format `cellId` invalide (pas `^[0-9a-f]{15}$`) |
+| `404` | `Cell Not Found` | Cellule absente de `ref.h3_cell` |
+
+### 14.6 Architecture des modules Maven
+
+```
+backend/
+├── pom.xml                 ← parent (hérite spring-boot-starter-parent 4.1.3)
+├── shared-kernel/          ← types valeur purs (CellId, Month, TimeWindow, …)
+├── platform/               ← endpoints surveillance pipeline
+├── usecase-hotspots/       ← endpoints hotspots (données brutes)
+└── app/                    ← assemblage, Flyway, configuration globale
+```
+
+Chaque module suit l’architecture hexagonale :
+`domain/model` → `domain/port` ← `application` ← `adapter/in/web` + `adapter/out/postgis`
+
+Les règles d’architecture sont vérifiées automatiquement par ArchUnit à chaque build.
+
+> **Note :** les endpoints de scoring (Gi*, ranking, tendances) et les modules `usecase-cyclist-risk`, `usecase-complaints` et `zone-profile` seront ajoutés en Semaine 3+.
+

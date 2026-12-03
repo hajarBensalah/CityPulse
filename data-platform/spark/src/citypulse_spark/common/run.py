@@ -64,7 +64,7 @@ def pipeline_run(
     job: str,
     snapshot_id: str | UUID,
     method_version: str,
-    grid_version: str = "h3-4.1.0/nyc-bbox-v1",
+    grid_version: str,  # pass reference_geo.GRID_VERSION: the grid in force at run time
     h3_resolution: int = 9,
     publish: tuple[str, ...] = (),
 ):

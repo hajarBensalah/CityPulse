@@ -156,10 +156,10 @@
     "semantic_hash": "650b96ef4a168eae19a9fd1b53e2bacf"
   },
   "data-platform/ingestion/src/citypulse_ingestion/ingest.py": {
-    "mtime": 1796252304.4588785,
-    "seen": 1796294939.5777266,
-    "ast_hash": "49ad954db4484a8be5b6c9da368d009b",
-    "semantic_hash": "49ad954db4484a8be5b6c9da368d009b"
+    "mtime": 1796300506.362463,
+    "seen": 1796308412.4274907,
+    "ast_hash": "428b6c511b9c270d8c3dc79cefaecaae",
+    "semantic_hash": ""
   },
   "data-platform/ingestion/tests/__init__.py": {
     "mtime": 1796246379.8469357,
@@ -222,10 +222,10 @@
     "semantic_hash": "1e85f90680bad75831164aa516cff839"
   },
   "data-platform/spark/src/citypulse_spark/jobs/db_smoke.py": {
-    "mtime": 1796246638.2929332,
-    "seen": 1796294939.577784,
-    "ast_hash": "425a61f7e15e36ada574447bc2ba968c",
-    "semantic_hash": "425a61f7e15e36ada574447bc2ba968c"
+    "mtime": 1796308069.2530484,
+    "seen": 1796308412.4275494,
+    "ast_hash": "093ae97c843ec0d3f88fec07bc214092",
+    "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/reference_geo.py": {
     "mtime": 1796072440.571958,
@@ -316,5 +316,11 @@
     "seen": 1796294939.577866,
     "ast_hash": "7492e868b8d2c2ccd38c5b76e9980802",
     "semantic_hash": "7492e868b8d2c2ccd38c5b76e9980802"
+  },
+  "# File Tree: CityPulse.md": {
+    "mtime": 1796304962.117019,
+    "seen": 1796308412.4276032,
+    "ast_hash": "a6d7874593d8fc2e37a4e7a5332aed0b",
+    "semantic_hash": ""
   }
 }

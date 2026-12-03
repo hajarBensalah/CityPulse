@@ -52,22 +52,28 @@ def lake_path(path: str) -> str:
     return os.path.join(LAKE_ROOT, rest if sep else path)
 
 
-def write_staging(df, table: str) -> None:
-    """Append df to staging.<table> over JDBC as the writer role (the only JDBC write path)."""
+def _jdbc() -> tuple[str, dict]:
     url = "jdbc:postgresql://{}:{}/{}".format(
         os.environ.get("PGHOST", "localhost"),
         os.environ.get("PGPORT", "5433"),
         os.environ.get("PGDATABASE", "citypulse"),
     )
-    df.write.jdbc(
-        url=url,
-        table=f"staging.{table}",
-        mode="append",
-        properties={
-            "user": os.environ["PGUSER"],
-            "password": os.environ["PGPASSWORD"],
-            "driver": "org.postgresql.Driver",
-            # Bind strings as untyped so Postgres casts them to uuid/date/enum columns.
-            "stringtype": "unspecified",
-        },
-    )
+    return url, {
+        "user": os.environ["PGUSER"],
+        "password": os.environ["PGPASSWORD"],
+        "driver": "org.postgresql.Driver",
+        # Bind strings as untyped so Postgres casts them to uuid/date/enum columns.
+        "stringtype": "unspecified",
+    }
+
+
+def read_table(spark, table: str):
+    """Read a table over JDBC as the writer role (SELECT only on ref.* / hotspots.*)."""
+    url, props = _jdbc()
+    return spark.read.jdbc(url=url, table=table, properties=props)
+
+
+def write_staging(df, table: str) -> None:
+    """Append df to staging.<table> over JDBC as the writer role (the only JDBC write path)."""
+    url, props = _jdbc()
+    df.write.jdbc(url=url, table=f"staging.{table}", mode="append", properties=props)

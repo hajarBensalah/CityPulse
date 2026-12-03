@@ -37,6 +37,7 @@ backend reads for Use Case 1 (accident hotspot mapping).
 | D3 | **`cluster_id` format** fixed (see `hotspots.cluster`) | Stable IDs across identical re-runs |
 | D4 | **p-value correction:** Benjamini–Hochberg, α = 0.05, family = `(time_window, variable)`, owned by the backend | Resolves v1 Open Question 4 |
 | D4 | **No severity weights in v1.** Rankings use raw Gi* outputs | Weights were never defined; Spark still applies none (Rule 3) |
+| W4b | **Runs without publish end `SUCCESS`** (set by `pipeline_run`); publishing runs unchanged. Stuck runs closed `FAILED` by `infra/postgres/oneoff/2026-12-03_fail_stuck_runs.sql` | `clean` runs stayed `RUNNING` forever |
 | W4 | **Derivation rules of the `collisions` job** written down: `month_completeness` for months before 2023, `street_month_fact` location type, `location_key` bytes, excluded rows (see each table) | Week 4 implementation; nothing was left implicit |
 
 ---
@@ -192,7 +193,10 @@ One row per Spark job execution.
 - `CHECK (rows_read >= 0 AND rows_valid >= 0 AND rows_rejected >= 0)`
 
 **Writer:** Spark inserts the row as `RUNNING` and may set it to `FAILED`.
-**Only `ops.publish()` sets `SUCCESS`**, in the same transaction as the publish.  
+For a run that publishes, **only `ops.publish()` sets `SUCCESS`**, in the same
+transaction as the publish. A run that publishes nothing (e.g. `clean`, which
+writes only the lake) is set to `SUCCESS` by `pipeline_run` itself, in the
+same transaction as its counts (v1.1). No run is left `RUNNING` after it exits.  
 **Reader:** Backend (pipeline health dashboard)
 
 ### `ops.pipeline_rejection`
@@ -540,8 +544,9 @@ partial publish. Spark then marks the run `FAILED`.
    until commit.
 5. **Grid version on facts.** Stored once on `ops.pipeline_run`
    (`grid_version`, `h3_resolution`), reached through `run_id`.
-6. **Failed runs.** Kept for diagnosis, never published. `SUCCESS` is set only
-   by `ops.publish()`.
+6. **Failed runs.** Kept for diagnosis, never published. `SUCCESS` is set by
+   `ops.publish()` for publishing runs, and by `pipeline_run` for runs with no
+   table to publish (v1.1).
 7. **Rejections.** Structured in `ops.pipeline_rejection` with a closed reason
    list. Unlocated crashes are valid rows, not rejections.
 8. **`grid_version` authority (v1.1).** `GRID_VERSION` in `reference_geo`

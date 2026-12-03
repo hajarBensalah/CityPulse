@@ -114,6 +114,40 @@ class HotspotsAnalyticsIT extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void clusters_noVariable_returnsEveryVariable() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/clusters?window=last36m");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = r.getBody();
+        // fixture: last36m has two n_fatal clusters (001, 002) and one n_injury (003)
+        assertThat(body)
+                .contains("\"clusterId\":\"last36m-001\"")
+                .contains("\"clusterId\":\"last36m-003\"")
+                .contains("\"variable\":\"n_fatal\"")
+                .contains("\"variable\":\"n_injury\"");
+    }
+
+    @Test
+    void clusters_variableFilter_isolatesOneOutcome() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/clusters?window=last36m&variable=n_injury");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = r.getBody();
+        assertThat(body)
+                .contains("\"clusterId\":\"last36m-003\"")
+                .contains("\"variable\":\"n_injury\"")
+                .contains("\"nCells\":2")
+                // the two n_fatal clusters are filtered out
+                .doesNotContain("\"clusterId\":\"last36m-001\"")
+                .doesNotContain("\"clusterId\":\"last36m-002\"")
+                .doesNotContain("\"variable\":\"n_fatal\"");
+    }
+
+    @Test
+    void clusters_badVariable_returns400() {
+        assertThat(get("/api/v1/hotspots/clusters?window=last36m&variable=n_bogus").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
     private static int countOccurrences(String text, String sub) {
         int n = 0, i = 0;
         while ((i = text.indexOf(sub, i)) != -1) { n++; i += sub.length(); }

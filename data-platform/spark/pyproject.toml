@@ -7,6 +7,7 @@ dependencies = [
     "pyspark==4.0.5",
     "apache-sedona==1.9.1",
     "pandas==2.2.3",
+    "psycopg2-binary==2.9.10",
 ]
 
 [project.optional-dependencies]

@@ -6,6 +6,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from citypulse_spark.jobs.reference_geo import GRID_VERSION
+
 
 def _mock_conn():
     conn = MagicMock()
@@ -32,6 +34,7 @@ class TestPipelineRunFailed:
                 job="test-job",
                 snapshot_id="00000000-0000-0000-0000-000000000000",
                 method_version="test-v1",
+                grid_version=GRID_VERSION,
             ):
                 raise ValueError("boom")
 
@@ -65,6 +68,7 @@ class TestPipelineRunNormal:
                 job="test-job",
                 snapshot_id="00000000-0000-0000-0000-000000000000",
                 method_version="test-v1",
+                grid_version=GRID_VERSION,
             ) as run:
                 run.rows_read = 100
                 run.rows_valid = 95
@@ -105,6 +109,7 @@ class TestPipelineRunRejections:
                 job="test-job",
                 snapshot_id="00000000-0000-0000-0000-000000000000",
                 method_version="test-v1",
+                grid_version=GRID_VERSION,
             ) as run:
                 run.reject("DUPLICATE_ID", 5)
                 run.reject("DUPLICATE_ID", 3)

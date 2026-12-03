@@ -72,6 +72,20 @@ def _rename_injury_columns(df: DataFrame) -> DataFrame:
     return df
 
 
+def _swap_cross_off(df: DataFrame) -> DataFrame:
+    """Source quirk: NYC's export puts the cross street in OFF STREET NAME and the
+    address in CROSS STREET NAME. Swap them back, but only while ON + raw CROSS never
+    co-occur (true for all 2.31M rows of 2026-12); if they do, the quirk changed: fail."""
+    both = df.filter(F.col("on_street_name").isNotNull() & F.col("cross_street_name").isNotNull())
+    n = both.count()
+    if n:
+        raise ValueError(f"{n} rows have both ON and CROSS STREET NAME: the CROSS/OFF swap "
+                         "no longer holds; re-check the source contract")
+    return (df.withColumnRenamed("cross_street_name", "_raw_cross")
+            .withColumnRenamed("off_street_name", "cross_street_name")
+            .withColumnRenamed("_raw_cross", "off_street_name"))
+
+
 def _cast_counts(df: DataFrame) -> DataFrame:
     # try_cast: Spark 4 is ANSI by default, so a plain cast of junk text kills the job.
     for col_name in COUNT_COLUMNS + ["persons_injured_raw", "persons_killed_raw"]:
@@ -172,7 +186,7 @@ def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
     run_ctx = pipeline_run(
         job="collisions",
         snapshot_id=snapshot_id,
-        method_version="collisions-clean-v1",
+        method_version="collisions-clean-v2",
         grid_version=GRID_VERSION,
     )
 
@@ -184,6 +198,7 @@ def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
         df = _rename_injury_columns(df)
         df = _cast_counts(df)
         df.cache()
+        df = _swap_cross_off(df)
 
         total_rows = df.count()
         run.rows_read = total_rows

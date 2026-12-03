@@ -1,7 +1,7 @@
 {
   "0": "PipelineRun",
-  "4": "reference_geo.py",
-  "8": "test_db_smoke.py",
+  "4": "Week 3 — Reference Geography (NTA + H3 grid)",
+  "8": "Week 4 — Collisions facts (clean → hotspots)",
   "10": "test_smoke.py",
   "11": "services",
   "19": "collisions.py",

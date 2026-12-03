@@ -1,7 +1,7 @@
-# Shared Table Contract — Hotspots v1
+# Shared Table Contract — Hotspots v1.1
 
 **Status:** Draft for review  
-**Date:** 2026-12-02  
+**Version:** v1.1 (2026-12-03); v1 was 2026-12-02  
 **Supersedes:** hotspots-v0 (2026-12-01)  
 **Authors:** Zac (data platform), [teammate] (backend)  
 **Purpose:** Define the PostGIS tables that Spark jobs write and the Spring Boot
@@ -26,6 +26,17 @@ backend reads for Use Case 1 (accident hotspot mapping).
 | 11 | Index list fixed | Improvements accepted; separate `cell_month_fact(cell_id)` index dropped (PK covers it) |
 | 12 | DB roles **`citypulse_writer`** and **`citypulse_reader`** | Spark can write; backend can only read |
 | 13 | "Open Questions" split into **Decisions** (resolved) and **Open Questions** (still open) | |
+
+## Changelog v1 → v1.1
+
+| # | Change | Why |
+|---|--------|-----|
+| D1 | **`grid_version` has one source:** `GRID_VERSION` in the `reference_geo` job (`h3-4.1.1/nyc-bbox-v1`). Every Spark job passes it to `pipeline_run` (required argument, no default); `ops.pipeline_run.grid_version` = grid in force at run time, recorded for every job | The old default `h3-4.1.0/...` disagreed with the grid actually built (h3-java 4.1.1 bundled in Sedona 1.9.1) |
+| D2 | **`V9__publish_revoke_and_cluster_variable.sql`:** `REVOKE EXECUTE ON ops.publish FROM PUBLIC` (re-grant to `citypulse_writer`); `cluster.variable` added; `ops.publish` copies it | The duplicate-V8 fix dropped the REVOKE (functions are executable by PUBLIC by default); clusters must be filterable by outcome |
+| D2 | **Grid ownership:** the `reference_geo` job builds and publishes the whole grid; no migration seeds `ref.h3_cell` | The Flyway seed (removed V8) duplicated the job and hard-coded an old `grid_version` |
+| D3 | **`cluster_id` format** fixed (see `hotspots.cluster`) | Stable IDs across identical re-runs |
+| D4 | **p-value correction:** Benjamini–Hochberg, α = 0.05, family = `(time_window, variable)`, owned by the backend | Resolves v1 Open Question 4 |
+| D4 | **No severity weights in v1.** Rankings use raw Gi* outputs | Weights were never defined; Spark still applies none (Rule 3) |
 
 ---
 
@@ -101,7 +112,7 @@ Pre-computed H3 resolution-9 grid covering the NYC bounding box, joined to NTAs.
 | `geom`         | `GEOMETRY(Polygon, 4326) NOT NULL` | H3 cell boundary                |
 | `nta_code`     | `TEXT`                        | FK → `ref.nta`. Null if the cell is outside every NTA (water, etc.) |
 | `borough`      | `TEXT`                        | Denormalized from NTA for fast filtering; null when `nta_code` is null |
-| `grid_version` | `TEXT NOT NULL`               | H3 library + grid build label, e.g. `h3-4.1.0/nyc-bbox-v1` |
+| `grid_version` | `TEXT NOT NULL`               | H3 library + grid build label; currently `h3-4.1.1/nyc-bbox-v1` (`GRID_VERSION` in `reference_geo`, the single source) |
 
 **Constraints:**
 - `CHECK (cell_id ~ '^[0-9a-f]{15}$')`
@@ -109,9 +120,9 @@ Pre-computed H3 resolution-9 grid covering the NYC bounding box, joined to NTAs.
 - `CHECK ((nta_code IS NULL) = (borough IS NULL))`
 
 **Indexes:** GiST on `geom`; B-tree on `nta_code`  
-**Writer:** Flyway `V8` seeds the bare grid (`nta_code`/`borough` null) from
-the padded NYC bbox; Spark (`reference_geo` job, via staging) later fills
-`nta_code`/`borough` through `ops.publish`'s upsert.  
+**Writer:** Spark only (`reference_geo` job, via staging): builds the grid over
+the padded NYC bbox, assigns `nta_code`/`borough`, publishes through
+`ops.publish`'s upsert. No migration seeds this table (since v1.1).  
 **Reader:** Backend (lookups, map rendering, spatial aggregation)
 
 **Coverage rule:** the grid covers the whole NYC bounding box, not just land,
@@ -159,7 +170,7 @@ One row per Spark job execution.
 | `spark_version`  | `TEXT NOT NULL`        | e.g. `4.0.5`                       |
 | `sedona_version` | `TEXT NOT NULL`        | e.g. `1.9.1`                       |
 | `method_version` | `TEXT NOT NULL`        | Versioned label for the transformation logic, e.g. `collisions-v1` |
-| `grid_version`   | `TEXT NOT NULL`        | Same value as `ref.h3_cell.grid_version` the run used |
+| `grid_version`   | `TEXT NOT NULL`        | Grid in force at run time, recorded for **every** job (also jobs that write no grid table). Always `reference_geo.GRID_VERSION`, the same value as `ref.h3_cell.grid_version` |
 | `h3_resolution`  | `SMALLINT NOT NULL`    | `9` in v1                          |
 | `snapshot_id`    | `UUID NOT NULL`        | FK → `ops.source_snapshot`. Derived jobs (`gistar`, `cluster`) use the snapshot of the `collisions` run they read |
 | `rows_read`      | `INTEGER`              | Null while `RUNNING`               |
@@ -311,23 +322,40 @@ Getis-Ord Gi* z-scores for hotspot detection.
 (cells with zero crashes included), because the backend's correction needs
 the full number of tests. p-values are raw; correction is a backend rule.
 
+**Coverage (v1.1):** the `gistar` job produces all **5 windows × 4 variables**
+(`last36m`, `2023`, `2024`, `2025`, `2026` × `n_fatal`, `n_injury`,
+`n_no_injury`, `n_cyclist_hurt`).
+
 ### `hotspots.cluster`
 
 Contiguous clusters of significant hotspot cells.
 
 | Column        | Type                                    | Notes                          |
 | ------------- | --------------------------------------- | ------------------------------ |
-| `cluster_id`  | `TEXT NOT NULL`                         | Format still open (see Open Questions) |
+| `cluster_id`  | `TEXT NOT NULL`                         | See format below               |
 | `time_window` | `TEXT NOT NULL`                         | Named window                   |
+| `variable`    | `TEXT NOT NULL`                         | Outcome the cluster was built on: `n_fatal`, `n_injury`, `n_no_injury`, `n_cyclist_hurt` (added in v1.1, V9) |
 | `geom`        | `GEOMETRY(MultiPolygon, 4326) NOT NULL` | Union of cell geometries in the cluster |
 | `n_cells`     | `INTEGER NOT NULL`                      | Number of H3 cells in the cluster |
 | `run_id`      | `UUID NOT NULL`                         | FK → `ops.pipeline_run`        |
 
-**PK:** `(cluster_id, time_window)`  
-**Constraints:** `CHECK (n_cells > 0)`; `time_window IN (...)`  
+**PK:** `(cluster_id, time_window, variable)`  
+**Constraints:** `CHECK (n_cells > 0)`; `time_window IN (...)`; `CHECK (variable IN ('n_fatal','n_injury','n_no_injury','n_cyclist_hurt'))`  
 **Indexes:** GiST on `geom`  
 **Writer:** Spark (future `cluster` job)  
 **Reader:** Backend (cluster display, ranking)
+
+**`cluster_id` format:** lowercase hex of
+`sha256('<time_window>|<variable>|<cell_ids>')`, first 16 characters, where
+`<cell_ids>` is the cluster's `cell_id`s sorted ascending and joined by `,`.
+Example input: `last36m|n_fatal|892a100d67bffff,892a100d6bbffff`. Identical
+re-runs produce identical IDs.
+
+**Publish rule (v1.1):** `ops.publish` replaces clusters by `time_window`
+(Load protocol), so the `cluster` job publishes **all variables of a
+`time_window` together in one `ops.publish()` call**.
+`staging.cluster.variable` is plain `TEXT` like every staging column;
+`hotspots.cluster` validates it on publish.
 
 ### `hotspots.street_month_fact`
 
@@ -467,6 +495,7 @@ partial publish. Spark then marks the run `FAILED`.
 | `V6__indexes.sql` | GiST on every `geom`; B-tree on `cell_month_fact(month)`, `cell_gistar(time_window, variable)`, `street_month_fact(borough, month)`, `h3_cell(nta_code)` |
 | `V7__publish_fn.sql` | `ops.publish()` |
 | `V8__grants.sql` | Grants per the Roles table, plus `ALTER DEFAULT PRIVILEGES` so future tables follow them |
+| `V9__publish_revoke_and_cluster_variable.sql` | `REVOKE EXECUTE ON ops.publish FROM PUBLIC` + re-grant to writer; `cluster.variable` + new PK; `ops.publish` re-created to copy `variable`. Refuses to run if either cluster table has rows. DBs that applied the removed `V8__grid_seed_publish_grant.sql`: see `docs/MIGRATION-FIX.md` |
 
 ---
 
@@ -491,15 +520,29 @@ partial publish. Spark then marks the run `FAILED`.
    by `ops.publish()`.
 7. **Rejections.** Structured in `ops.pipeline_rejection` with a closed reason
    list. Unlocated crashes are valid rows, not rejections.
+8. **`grid_version` authority (v1.1).** `GRID_VERSION` in `reference_geo`
+   (`h3-4.1.1/nyc-bbox-v1`) is the only source; every job records it on
+   `ops.pipeline_run`.
+9. **Grid ownership (v1.1).** The `reference_geo` job owns `ref.h3_cell`; no
+   migration seeds it.
+10. **`cluster_id` format (v1.1, was Open Question 1).** Deterministic hash, see
+    `hotspots.cluster`.
+11. **Clusters per variable (v1.1).** `hotspots.cluster.variable`, PK
+    `(cluster_id, time_window, variable)`.
+12. **p-value correction (v1.1, was Open Question 4).** Benjamini–Hochberg,
+    α = 0.05, test family = `(time_window, variable)`. Owned by the backend;
+    `cell_gistar.p_value` stays raw.
+13. **Severity weights (v1.1).** None in v1. Neither Spark nor the backend
+    applies outcome weights; adding them is a contract change.
+14. **Gi* coverage (v1.1).** All 5 windows × 4 variables (see `cell_gistar`).
+15. **Cluster publish (v1.1).** All variables of a `time_window` in one
+    `ops.publish()` call; `staging.cluster.variable` stays unconstrained `TEXT`.
 
 ---
 
 ## Open Questions for Backend Teammate
 
-1. **`cluster_id` format.** UUID, deterministic hash of
-   (`time_window` + sorted constituent cell IDs), or sequential per window?
-   A deterministic hash keeps IDs stable across identical re-runs, which
-   helps caching and links; Zac's preference.
+1. *(Resolved in v1.1: Decision 10.)*
 
 2. **`location_key` recompute.** Does the backend ever need to compute
    `location_key` itself (e.g. search by street name → key), or will it always
@@ -510,13 +553,28 @@ partial publish. Spark then marks the run `FAILED`.
    1M rows each after aggregation). Proposal: no partitioning in v1; revisit
    if a table passes ~50M rows.
 
-4. **p-value correction.** Backend applies multiple-comparison correction on
-   raw `cell_gistar.p_value`. Which method (Bonferroni or Benjamini–Hochberg
-   FDR) and which α (0.05?) — and is the test family per
-   `(time_window, variable)`?
+4. *(Resolved in v1.1: Decision 12.)*
 
 5. **Connection pool isolation.** Do any HikariCP / Spring settings change the
    default isolation or hold long read transactions (e.g.
    `spring.jpa.open-in-view`)? A very long reader transaction does not block
    publish, but it delays cleanup of the deleted rows (table bloat).
    Suggested: `open-in-view=false`, read-only transactions on repositories.
+
+---
+
+## Proposals (not yet applied)
+
+### P1. Gi* universe
+
+**Proposal:** the Gi* universe (the cells `hotspots.cell_gistar` is dense over,
+and so the BH test family size) = cells of `ref.h3_cell` that have a
+`nta_code` **or** at least one crash in the window.
+
+**Today (v1.1):** `cell_gistar` is dense over all of `ref.h3_cell` (Rule 8),
+including open-water cells that can never have a crash. Those cells add
+zero-valued tests and inflate the BH family.
+
+**Needs before applying:** backend agreement (BH family size changes), an
+update to Rule 8 and the `cell_gistar` note, and the `gistar` job built
+against it.

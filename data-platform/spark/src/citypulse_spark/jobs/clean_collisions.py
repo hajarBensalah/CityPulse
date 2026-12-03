@@ -166,10 +166,14 @@ def clean(spark: SparkSession, raw_path: str, snapshot_id: str) -> None:
     if not os.path.isfile(csv_file):
         raise SystemExit(f"Raw file not found: {csv_file} (lake root: {LAKE_ROOT})")
 
+    # Lazy: reference_geo imports this module at load time (circular otherwise).
+    from citypulse_spark.jobs.reference_geo import GRID_VERSION
+
     run_ctx = pipeline_run(
         job="collisions",
         snapshot_id=snapshot_id,
         method_version="collisions-clean-v1",
+        grid_version=GRID_VERSION,
     )
 
     with run_ctx as run:

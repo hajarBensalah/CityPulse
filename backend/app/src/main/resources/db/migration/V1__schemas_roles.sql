@@ -6,8 +6,9 @@
 
 -- Extensions -------------------------------------------------------
 CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS postgis_raster;  -- required by h3_postgis
 CREATE EXTENSION IF NOT EXISTS h3;
-CREATE EXTENSION IF NOT EXISTS h3_postgis;  -- requires both postgis and h3
+CREATE EXTENSION IF NOT EXISTS h3_postgis;  -- requires postgis, postgis_raster, and h3
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- Schemas ----------------------------------------------------------

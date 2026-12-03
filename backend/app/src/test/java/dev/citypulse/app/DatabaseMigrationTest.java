@@ -7,7 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Integration tests for the PostGIS database layer.
  *
- * Container: postgis/postgis:17-3.5 extended with postgresql-17-h3.
+ * Container: postgis/postgis:17-3.7 extended with postgresql-17-h3.
  * Flyway runs all V1–V7 migrations automatically on context startup.
  * Tests verify: migrations, CHECK constraints, publish() atomicity,
  * and reader-role permission enforcement.
@@ -39,9 +39,9 @@ class DatabaseMigrationTest {
     private static final String CUSTOM_IMAGE;
 
     static {
-        CUSTOM_IMAGE = new ImageFromDockerfile()
+        CUSTOM_IMAGE = new ImageFromDockerfile("citypulse-test/postgis-h3:17-3.7", false)
                 .withDockerfileFromBuilder(b -> b
-                        .from("postgis/postgis:17-3.5")
+                        .from("postgis/postgis:17-3.7")
                         .run("apt-get update " +
                              "&& apt-get install -y --no-install-recommends postgresql-17-h3 " +
                              "&& rm -rf /var/lib/apt/lists/*")
@@ -51,7 +51,7 @@ class DatabaseMigrationTest {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
             DockerImageName.parse(CUSTOM_IMAGE).asCompatibleSubstituteFor("postgres"))
             .withDatabaseName("citypulse")
             .withUsername("citypulse")

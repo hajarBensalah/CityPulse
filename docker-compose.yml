@@ -77,6 +77,79 @@ services:
       - kafkadata:/var/lib/kafka/data
 
 
+  # ==========================
+  # SCHEMA MIGRATIONS : FLYWAY (one-off, profile "tools")
+  # Same SQL files the Spring Boot backend applies; avoids needing Java/Maven on the host.
+  # ==========================
+  migrate:
+    image: flyway/flyway:12.4.0-alpine
+    profiles: ["tools"]
+    depends_on:
+      postgis:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgis:5432/${POSTGRES_DB}
+      FLYWAY_USER: ${POSTGRES_USER}
+      FLYWAY_PASSWORD: ${POSTGRES_PASSWORD}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+    volumes:
+      - ./backend/app/src/main/resources/db/migration:/flyway/sql:ro,z
+    command: migrate
+
+
+  # ==========================
+  # BATCH JOBS (one-off, `docker compose run --rm`)
+  # Profile "jobs": runtime images. Profile "dev": same images + pytest/ruff + tests.
+  # ==========================
+  ingestion: &ingestion
+    build:
+      context: data-platform/ingestion
+      target: runtime
+    image: citypulse/ingestion:latest
+    profiles: ["jobs"]
+    depends_on: &depends-on-db
+      postgis:
+        condition: service_healthy
+    # Only the variables the jobs read. PGHOST/PGPORT point at the Compose
+    # service, overriding the host-side values (localhost:5433) kept in .env.
+    environment: &pipeline-env
+      PGHOST: postgis
+      PGPORT: "5432"
+      PGDATABASE: ${PGDATABASE}
+      PGUSER: ${PGUSER}
+      PGPASSWORD: ${PGPASSWORD}
+      CITYPULSE_LAKE_ROOT: /lake
+    volumes: &lake-mount
+      # Shared data lake: same host dir, same container path for every job.
+      - ./data-platform/lake:/lake:z
+
+  ingestion-dev:
+    <<: *ingestion
+    build:
+      context: data-platform/ingestion
+      target: dev
+    image: citypulse/ingestion:dev
+    profiles: ["dev"]
+
+  spark: &spark
+    build:
+      context: data-platform/spark
+      target: runtime
+    image: citypulse/spark:latest
+    profiles: ["jobs"]
+    depends_on: *depends-on-db
+    environment: *pipeline-env
+    volumes: *lake-mount
+
+  spark-dev:
+    <<: *spark
+    build:
+      context: data-platform/spark
+      target: dev
+    image: citypulse/spark:dev
+    profiles: ["dev"]
+
+
 # ==========================
 # PERSISTENT VOLUMES
 # ==========================

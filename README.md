@@ -556,7 +556,7 @@ La copie `raw` immuable rend la chaîne rejouable (une logique proche de l’ELT
 
 ### 8.8 Docker et Docker Compose
 
-Un seul fichier lance PostGIS, Kafka, le backend et la carte ; Spark tourne en mode local dans son conteneur de job, avec un profil optionnel `cluster` (un maître, un travailleur) pour démontrer le calcul distribué. Les profils `observability` (Prometheus, Grafana) et un outil d’inspection Kafka sont optionnels et désactivés par défaut.
+**État implémenté :** le fichier racine `docker-compose.yml` lance PostGIS et Kafka, et définit les jobs à la demande (ingestion Python, PySpark + Sedona) ainsi que les migrations Flyway. Spark tourne en mode `local[*]` à l’intérieur de son conteneur de job ; il n’y a pas de cluster Spark. Le backend, la carte, le profil `cluster` et le profil `observability` ne sont **pas encore** conteneurisés. Mode d’emploi : section 14.
 
 ### 8.9 PostGIS ou Sedona ?
 
@@ -605,12 +605,12 @@ citypulse/
 │   ├── events/              schémas JSON des messages Kafka, versionnés
 │   └── sources/             contrat attendu de chaque source : colonnes, types, fraîcheur maximale
 ├── infra/
-│   ├── docker-compose.yml   profils : défaut, cluster, observability
+│   ├── (docker-compose.yml est à la racine du dépôt ; voir section 14)
 │   ├── postgres/            extensions, rôles
 │   └── kafka/               création des topics
 ├── data-platform/
 │   ├── ingestion/           Python
-│   ├── spark/               Java, Maven multi-modules
+│   ├── spark/               Python (PySpark + Sedona), voir ADR 0004
 │   └── notebooks/           profilage exploratoire, jamais déployé
 ├── backend/                 Spring Boot, Maven multi-modules
 ├── frontend/                TypeScript + MapLibre
@@ -904,17 +904,18 @@ La répartition par partie est en 5.9. Compléments :
 
 ### 12.6 Déploiement avec Docker Compose
 
+Services réellement définis dans `docker-compose.yml` (détails et commandes : section 14) :
+
 | Service | Rôle | Profil |
 | --- | --- | --- |
-| `postgis` | Base de service | défaut |
-| `kafka` + initialisation des topics | Journal d’événements (mode KRaft) | défaut |
-| `backend` | API Spring Boot | défaut |
-| `frontend` | Carte | défaut |
-| `ingestion`, `spark-job` | Jobs à la demande (lots, rejeu, flux) | `jobs` |
-| `spark-master`, `spark-worker` | Démonstration du calcul distribué | `cluster` |
-| Prometheus, Grafana | Observabilité | `observability` |
+| `postgis` | Base de service (PostGIS 17 + h3-pg), volume `pgdata` | défaut |
+| `kafka` | Journal d’événements (mode KRaft), volume `kafkadata` | défaut |
+| `migrate` | Flyway, applique `backend/app/src/main/resources/db/migration` | `tools` |
+| `ingestion` | Job Python à la demande : téléchargement → lac `raw` + `ops.source_snapshot` | `jobs` |
+| `spark` | Job PySpark + Sedona à la demande (`local[*]`) : lac → lac / PostGIS | `jobs` |
+| `ingestion-dev`, `spark-dev` | Mêmes images + pytest/ruff + tests | `dev` |
 
-Chaque service a un contrôle de santé ; deux volumes (`pgdata`, `lake`) conservent la base et les fichiers ; des limites de mémoire explicites évitent qu’un job Spark n’épuise la machine. Commandes : `make up`, `make backfill SOURCE=collisions`, `make test`.
+Pas encore implémentés (cible de conception) : `backend` et `frontend` en conteneur, initialisation des topics Kafka, profils `cluster` (Spark maître/travailleur) et `observability` (Prometheus, Grafana), limites de mémoire.
 
 ### 12.7 Suivi des performances et de la qualité
 
@@ -940,7 +941,14 @@ docker exec citypulse-postgis pg_isready -U citypulse -d citypulse
 ```
 
 Flyway exécute automatiquement les migrations V1–V7 au démarrage du backend Spring Boot.
-Pour les lancer manuellement (sans démarrer l’application) :
+Pour les lancer sans backend et sans Java sur l’hôte (conteneur `flyway/flyway`, mêmes fichiers SQL,
+utilisateur `POSTGRES_USER` du `.env`, qui doit être le superutilisateur ayant initialisé le volume) :
+
+```bash
+cd data-platform && make migrate
+```
+
+Alternative avec Maven sur l’hôte (développement du backend) :
 
 ```bash
 cd backend/app
@@ -969,7 +977,7 @@ Ajoutez ces commandes à votre script d’initialisation Docker ou à votre gest
 | Spring Boot backend (lecture seule) | `citypulse_reader` | `jdbc:postgresql://localhost:5433/citypulse?user=api_reader&password=…` |
 | Flyway (DDL, migrations) | `citypulse` (superuser) | `jdbc:postgresql://localhost:5433/citypulse?user=citypulse&password=…` |
 
-Dans `docker-compose.yml`, le port est `5433:5432` (hôte:conteneur).
+Dans `docker-compose.yml`, le port est `5433:5432` (hôte:conteneur). Les chaînes ci-dessus sont celles des outils lancés **sur l’hôte**. Les conteneurs de jobs (`ingestion`, `spark`) passent par le réseau Compose : `postgis:5432`, soit `jdbc:postgresql://postgis:5432/citypulse` (Compose leur fournit `PGHOST=postgis` et `PGPORT=5432`).
 En production, remplacez `localhost:5433` par l’adresse du serveur.
 
 Variables d’environnement du backend (fichier `.env` ou secrets) :
@@ -1036,122 +1044,125 @@ Les tests vérifient :
 
 ---
 
-## 14. Backend — démarrage et endpoints
+## 14. Exécution dockerisée (état implémenté)
 
-### 14.1 Prérequis
+### 14.1 Principe
 
-- Java 21 (vérifier avec `java -version`)
-- Maven 3.9+ (ou utiliser le wrapper `./mvnw` / `mvnw.cmd`)
-- Docker Desktop (pour les tests d’intégration Testcontainers)
-- PostgreSQL 17 avec les extensions PostGIS et H3 (ou utiliser Docker Compose)
+Toute charge de travail du pipeline tourne **dans un conteneur**. L’hôte (Fedora) n’a besoin que de **Docker, Docker Compose et `make`** : ni Python, ni Java, ni PySpark, ni uv ne sont nécessaires sur l’hôte pour exécuter le pipeline.
 
-### 14.2 Démarrage local
+- Les jobs Spark sont écrits en **Python avec PySpark** (ADR 0004). Aucun job n’est écrit en Java ou en Scala.
+- L’image Spark contient un **JRE Java 17 uniquement parce que Spark a besoin d’une JVM** pour s’exécuter. Il ne sert pas à écrire des jobs.
+- Spark tourne en mode **`local[*]`** dans le conteneur `spark` (configuration inchangée de `common/session.py`). Ce n’est pas un cluster distribué.
+
+Flux par lots implémenté :
+
+```
+Source (NYC Open Data) → conteneur ingestion → lac partagé (/lake) → conteneur spark (PySpark + Sedona) → PostGIS
+                              └──────────── ops.source_snapshot / ops.pipeline_run ────────────┘
+```
+
+Kafka tourne dans Compose, mais aucun job actuel ne l’utilise : le flux par lots ne passe pas par Kafka.
+
+### 14.2 Services Compose
+
+| Service | Image | Profil | Responsabilité |
+| --- | --- | --- | --- |
+| `postgis` | `citypulse/postgis-h3:17-3.5` (`infra/postgres/Dockerfile`) | défaut | Base PostGIS + h3, volume `pgdata`, contrôle de santé `pg_isready`, publié sur l’hôte en `5433` |
+| `kafka` | `apache/kafka:4.4.0` | défaut | Broker KRaft, volume `kafkadata` ; interne `kafka:9092`, hôte `localhost:9094` |
+| `migrate` | `flyway/flyway:12.4.0-alpine` | `tools` | Applique les migrations du backend (montées en lecture seule) |
+| `ingestion` | `citypulse/ingestion:latest` (`data-platform/ingestion/Dockerfile`, cible `runtime`) | `jobs` | `python -m citypulse_ingestion.ingest …` |
+| `spark` | `citypulse/spark:latest` (`data-platform/spark/Dockerfile`, cible `runtime`) | `jobs` | `python -m citypulse_spark.jobs.…` avec Sedona, GeoTools et le JDBC PostgreSQL |
+| `ingestion-dev`, `spark-dev` | mêmes Dockerfiles, cible `dev` | `dev` | Ajoutent l’extra `dev` (pytest, ruff…) et le dossier `tests/` |
+
+Les services des profils `jobs`, `dev` et `tools` ne démarrent jamais avec `make up`. Ils sont lancés comme conteneurs éphémères (`docker compose run --rm`), qui attendent que `postgis` soit sain. Tous partagent le réseau Compose par défaut et se joignent par nom de service (`postgis`, `kafka`).
+
+### 14.3 Images
+
+- **Python 3.11** (`python:3.11.11-slim-bookworm`), dépendances installées par `uv sync --frozen` depuis le `uv.lock` existant de chaque composant : aucune dépendance n’est redéclarée dans un Dockerfile. Le projet est installé **non éditable** dans `/app/.venv`, qui est placé dans le `PATH`. L’entrypoint est `python -m`, la commande est le module à lancer.
+- **Image Spark :** `openjdk-17-jre-headless` (avec un `JAVA_HOME` qui suit l’architecture de build), plus les JAR téléchargés au build dans `/app/jars` :
+  `sedona-spark-shaded-4.0_2.13-1.9.1.jar`, `geotools-wrapper-1.9.1-33.5.jar` et `postgresql-42.7.4.jar`. Ces versions correspondent à PySpark 4.0.5, Scala 2.13 et Sedona 1.9.1. `session.py` les lit dans `/app/jars` (valeur par défaut de `SEDONA_JARS_DIR`).
+- Les conteneurs tournent en **utilisateur non-root, uid 1000** (`spark` et `ingest`). Le code est en lecture seule ; seuls `/lake` et `/tmp` sont écrits.
+- Le `.env` n’est jamais copié dans une image. Les `.dockerignore` excluent `.venv` et les caches.
+
+### 14.4 Lac de données partagé
+
+Le dossier de l’hôte `data-platform/lake/` (ignoré par Git) est monté par **bind mount** sur **`/lake`** dans `ingestion`, `ingestion-dev`, `spark` et `spark-dev`, avec `CITYPULSE_LAKE_ROOT=/lake`. Il n’existe qu’une seule copie : ce que l’ingestion écrit dans `/lake/raw/...` est immédiatement visible par Spark, qui écrit dans `/lake/clean/...`. L’arborescence (`raw/`, `clean/`, `curated/`) et les formats sont inchangés.
+
+L’option `:z` relabellise le dossier pour SELinux (Fedora en mode *Enforcing*). Les fichiers créés appartiennent à l’uid 1000, qui est l’utilisateur habituel de l’hôte.
+
+### 14.5 Configuration (`.env`)
+
+Compose lit le `.env` **à la racine du dépôt** (modèle : `.env.example`) et ne transmet aux jobs que les variables dont ils ont besoin :
+
+| Variable | Dans les conteneurs de jobs |
+| --- | --- |
+| `PGHOST` | **forcée à `postgis`** (nom du service) |
+| `PGPORT` | **forcée à `5432`** (port interne, pas le port publié `5433`) |
+| `PGDATABASE`, `PGUSER`, `PGPASSWORD` | reprises du `.env` |
+| `CITYPULSE_LAKE_ROOT` | `/lake` |
+
+`PGHOST=localhost` et `PGPORT=5433` restent dans `.env` pour les outils lancés sur l’hôte (psql, DBeaver, backend). `POSTGRES_DB`, `POSTGRES_USER` et `POSTGRES_PASSWORD` désignent le superutilisateur créé **à la première initialisation** du volume `pgdata`. Ce compte sert aussi à `make migrate`. Changer ces valeurs après coup ne modifie pas une base déjà initialisée.
+
+### 14.6 Commandes
+
+Toutes les cibles sont dans `data-platform/Makefile` et appellent `docker compose -f ../docker-compose.yml`. Les cibles de jobs ajoutent `--build`, pour que le code modifié soit reconstruit (cache Docker) avant l’exécution.
 
 ```bash
-# 1. Copier les variables d’environnement
-cp .env.example .env
-# Éditer .env : DB_URL, DB_USERNAME, DB_PASSWORD
+cd data-platform
 
-# 2. Démarrer la base de données (Docker Compose)
-docker compose up -d
+make build                 # construit toutes les images (jobs + dev + postgis)
+make up                    # démarre postgis et kafka, attend qu'ils soient sains
+make ps                    # état des services
+make logs                  # journaux (Ctrl-C pour quitter)
+make migrate               # migrations Flyway (base neuve)
+make down                  # arrête les services (les volumes sont conservés)
 
-# 3. Compiler et lancer le backend depuis le répertoire backend/
-cd backend
-./mvnw spring-boot:run -pl app
+# Ingestion (conteneur ingestion)
+make ingest-collisions     # CSV en masse → /lake/raw/collisions/<date>/ + ops.source_snapshot
+make ingest-collisions-soda
+make ingest-nta
 
-# L’application démarre sur http://localhost:8080
-# Swagger UI : http://localhost:8080/swagger-ui.html
-# Actuator health : http://localhost:8080/actuator/health
+# PySpark (conteneur spark) — RAW_PATH est un chemin *conteneur*
+make clean SNAPSHOT_ID=<uuid> RAW_PATH=/lake/raw/collisions/2026-12-01
+make smoke                 # Sedona + H3 sur 10 points codés en dur, n'écrit rien
+make db-smoke              # aller-retour JDBC + ops.publish (écrit puis nettoie des lignes de test)
+
+# Qualité (conteneurs *-dev)
+make test                  # tests Spark hors DB/Sedona + tests ingestion
+make test-sedona           # tests nécessitant les JAR Sedona
+make test-db               # tests d'intégration DB (lance db_smoke)
+make lint                  # ruff
+make notebook              # JupyterLab (spark-dev) sur http://127.0.0.1:8888, notebooks montés sur /notebooks
 ```
 
-### 14.3 Variables d’environnement
-
-| Variable | Défaut | Description |
-|----------|--------|-------------|
-| `DB_URL` | `jdbc:postgresql://localhost:5432/citypulse` | URL JDBC complète |
-| `DB_USERNAME` | `api_reader` | Rôle de lecture (accès limité) |
-| `DB_PASSWORD` | — | Mot de passe de `DB_USERNAME` |
-| `FLYWAY_USERNAME` | valeur de `DB_USERNAME` | Rôle Flyway (droits DDL requis) |
-| `FLYWAY_PASSWORD` | valeur de `DB_PASSWORD` | Mot de passe du rôle Flyway |
-| `FRESHNESS_STALE_DAYS` | `14` | Seuil (jours) pour qualifier une source comme STALE |
-
-### 14.4 Lancer les tests
+`make install` (et `install-spark`, `install-ingestion`) construit désormais les images au lieu de lancer `uv sync` sur l’hôte. Commande ponctuelle quelconque (depuis la racine du dépôt) :
 
 ```bash
-cd backend
-# Tests unitaires uniquement (sans Docker)
-./mvnw test -pl shared-kernel
-
-# Tests d’intégration (lance Testcontainers — Docker requis)
-./mvnw verify -pl app
+docker compose run --rm spark citypulse_spark.jobs.<module> [args]
+docker compose run --rm ingestion citypulse_ingestion.ingest --help
 ```
 
-### 14.5 Liste des endpoints (Semaine 2)
+Créer l’utilisateur de connexion des jobs (une fois, après `make migrate`, voir 13.2) :
 
-#### Platform — surveillance des pipelines
-
-| Méthode | URL | Description |
-|---------|-----|-------------|
-| `GET` | `/api/v1/platform/runs` | Dernières exécutions de pipeline (`?job=&limit=`) |
-| `GET` | `/api/v1/platform/freshness` | Fraîcheur des données par source + run publié |
-| `GET` | `/actuator/health` | Santé de l’application (inclut la base) |
-
-**Paramètres `GET /api/v1/platform/runs` :**
-- `job` *(optionnel)* — filtre par nom de job (`collisions`, `reference_geo`, etc.)
-- `limit` *(défaut 20, max 100)* — nombre de lignes retournées
-
-#### Hotspots — données brutes (sans scoring)
-
-| Méthode | URL | Description |
-|---------|-----|-------------|
-| `GET` | `/api/v1/hotspots/cells/{cellId}/months` | Comptages mensuels pour une cellule H3 (`?from=&to=`) |
-| `GET` | `/api/v1/hotspots/data-quality` | Part non localisée + flags complétude par mois (`?borough=`) |
-
-**Paramètres `GET /api/v1/hotspots/cells/{cellId}/months` :**
-- `cellId` — identifiant H3 résolution 9, 15 caractères hexadécimaux minuscules (ex. `892a100d67bffff`)
-- `from` — date ISO 8601 (premier du mois, ex. `2026-01-01`)
-- `to` — date ISO 8601 (premier du mois, ex. `2026-10-01`)
-
-**Exemple de réponse `GET /api/v1/hotspots/cells/892a100d67bffff/months?from=2026-09-01&to=2026-10-01` :**
-
-```json
-{
-  "cellId": "892a100d67bffff",
-  "nature": "OBSERVED",
-  "provenance": {
-    "runId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-    "publishedAt": "2026-11-01T10:10:00Z",
-    "dataAsOf": "2026-10-31"
-  },
-  "months": [
-    { "month": "2026-09-01", "nFatal": 0, "nInjury": 1, "nNoInjury": 4, "nCyclistHurt": 1 },
-    { "month": "2026-10-01", "nFatal": 2, "nInjury": 6, "nNoInjury": 8, "nCyclistHurt": 4 }
-  ]
-}
+```bash
+docker exec -it citypulse-postgis psql -U <POSTGRES_USER> -d citypulse \
+  -c "CREATE USER spark_writer PASSWORD '<PGPASSWORD>' IN ROLE citypulse_writer;"
 ```
 
-**Codes d’erreur (RFC 9457 `application/problem+json`) :**
+### 14.7 Dépannage
 
-| Code | Titre | Déclencheur |
-|------|-------|-------------|
-| `400` | `Invalid Cell ID` | Format `cellId` invalide (pas `^[0-9a-f]{15}$`) |
-| `404` | `Cell Not Found` | Cellule absente de `ref.h3_cell` |
+| Symptôme | Cause probable / remède |
+| --- | --- |
+| `could not translate host name "postgis"` | Le job n’est pas sur le réseau Compose : lancez-le avec `docker compose run` ou `make`, pas avec `docker run`. |
+| `connection refused … localhost:5433` dans un job | `PGHOST`/`PGPORT` sont forcés dans Compose ; vérifiez avec `docker compose run --rm --entrypoint env spark`. |
+| `password authentication failed` | `PGUSER`/`PGPASSWORD` du `.env` ne correspondent pas à un rôle de connexion existant (voir 13.2). |
+| `make migrate` : `permission denied for table flyway_schema_history` | `POSTGRES_USER` dans `.env` n’est pas le superutilisateur qui a initialisé `pgdata` (et qui possède la table). Remettez ses identifiants. |
+| `Permission denied` sur `/lake` | SELinux (le montage a besoin de `:z`, déjà présent) ou un hôte dont l’uid n’est pas 1000 : `sudo chown -R 1000:1000 data-platform/lake`. |
+| `ClassNotFoundException` Sedona ou `org.postgresql.Driver` | L’image n’a pas les JAR : `make build`, puis `docker compose run --rm --entrypoint ls spark /app/jars`. |
+| Le job exécute un code ancien | Les cibles `make` reconstruisent ; avec `docker compose run` directement, ajoutez `--build`. |
+| Spark manque de mémoire | `spark.driver.memory` vaut 4g (session) ; augmentez la mémoire allouée à Docker. |
 
-### 14.6 Architecture des modules Maven
+### 14.8 Limites connues
 
-```
-backend/
-├── pom.xml                 ← parent (hérite spring-boot-starter-parent 4.1.3)
-├── shared-kernel/          ← types valeur purs (CellId, Month, TimeWindow, …)
-├── platform/               ← endpoints surveillance pipeline
-├── usecase-hotspots/       ← endpoints hotspots (données brutes)
-└── app/                    ← assemblage, Flyway, configuration globale
-```
-
-Chaque module suit l’architecture hexagonale :
-`domain/model` → `domain/port` ← `application` ← `adapter/in/web` + `adapter/out/postgis`
-
-Les règles d’architecture sont vérifiées automatiquement par ArchUnit à chaque build.
-
-> **Note :** les endpoints de scoring (Gi*, ranking, tendances) et les modules `usecase-cyclist-risk`, `usecase-complaints` et `zone-profile` seront ajoutés en Semaine 3+.
-
+- `ops.pipeline_run.git_sha` vaut `unknown` pour les runs lancés en conteneur : `common/run.py` appelle `git rev-parse`, et l’image ne contient ni git ni le dépôt.
+- Le backend Spring Boot et le frontend ne sont pas encore conteneurisés (le backend se lance toujours avec `./mvnw` sur l’hôte).

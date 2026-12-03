@@ -49,10 +49,10 @@ def run() -> None:
         ),
     )
 
-    # Convert Long to hex string (standard H3 representation)
+    # Convert Long to hex string; ref.h3_cell requires lowercase ('^[0-9a-f]{15}$')
     df = df.withColumn(
         "h3_hex",
-        F.when(F.col("h3_cell_id").isNotNull(), F.hex(F.col("h3_cell_id"))),
+        F.when(F.col("h3_cell_id").isNotNull(), F.lower(F.hex(F.col("h3_cell_id")))),
     )
 
     df.select("name", "lat", "lon", "h3_cell_id", "h3_hex").show(truncate=False)

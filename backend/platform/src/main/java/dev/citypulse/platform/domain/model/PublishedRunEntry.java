@@ -1,5 +1,7 @@
 package dev.citypulse.platform.domain.model;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -7,5 +9,6 @@ import java.util.UUID;
 public record PublishedRunEntry(
     String tableName,
     UUID runId,
+    @Schema(description = "time of the last publish of this table")
     OffsetDateTime publishedAt
 ) {}

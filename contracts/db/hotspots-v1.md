@@ -37,6 +37,7 @@ backend reads for Use Case 1 (accident hotspot mapping).
 | D3 | **`cluster_id` format** fixed (see `hotspots.cluster`) | Stable IDs across identical re-runs |
 | D4 | **p-value correction:** Benjamini–Hochberg, α = 0.05, family = `(time_window, variable)`, owned by the backend | Resolves v1 Open Question 4 |
 | D4 | **No severity weights in v1.** Rankings use raw Gi* outputs | Weights were never defined; Spark still applies none (Rule 3) |
+| W4 | **Derivation rules of the `collisions` job** written down: `month_completeness` for months before 2023, `street_month_fact` location type, `location_key` bytes, excluded rows (see each table) | Week 4 implementation; nothing was left implicit |
 
 ---
 
@@ -282,6 +283,10 @@ or cell missing from the grid).
 **Writer:** Spark (`collisions` job)  
 **Reader:** Backend (data quality indicators)
 
+**Derivation:** one row per `(borough, month)` that has at least one crash,
+including rows with `n_unlocated = 0`. A located crash whose H3 cell is not in
+`ref.h3_cell` counts as unlocated.
+
 ### `hotspots.month_completeness`
 
 Flags months that appear to have incomplete data, based on comparison to baseline.
@@ -295,6 +300,11 @@ Flags months that appear to have incomplete data, based on comparison to baselin
 | `run_id`          | `UUID NOT NULL`         | FK → `ops.pipeline_run`             |
 
 **Rule:** `status = 'INCOMPLETE_MONTH'` when `n_crashes < baseline_median * 0.5`.  
+**Every month gets a row**, including months before 2023: each month is
+compared with the 2023–2025 median of **its calendar month** (exact median,
+interpolated when a year is missing, so `.5` is possible). Pre-2023 volumes
+were higher, so those months come out `COMPLETE`; the flag is meaningful from
+2023 on. A calendar month with no 2023–2025 data fails the run (never NULL).  
 **Constraints:** `n_crashes >= 0`; `baseline_median >= 0`; `CHECK (status IN ('COMPLETE','INCOMPLETE_MONTH'))`  
 **Writer:** Spark (`collisions` job)  
 **Reader:** Backend (exclude incomplete months from trend calculations)
@@ -380,6 +390,20 @@ Crash counts aggregated by street-level location and month.
 **Indexes:** B-tree on `(borough, month)`  
 **Writer:** Spark (`collisions` job)  
 **Reader:** Backend (street-level analysis, search)
+
+**Derivation (`collisions-facts-v1`):**
+- Input: every valid crash, located **or** unlocated, with a non-empty
+  `on_street_name`. Crashes without one are excluded (512,182 of 2,309,718 in
+  snapshot `36784e3c`) and reported in the job log; they still count in
+  `cell_month_fact`/`unlocated_month`.
+- `location_type = 'INTERSECTION'` when `cross_street_name` is non-null and
+  non-empty, else `'MIDBLOCK'` (`cross_street_name` then NULL).
+- `location_key = substr(lower_hex(sha256(utf8(
+  location_type || '|' || borough || '|' || upper(on_street_name) || '|' ||
+  coalesce(upper(cross_street_name), '')))), 1, 16)`. Example:
+  `INTERSECTION|BROOKLYN|ATLANTIC AVENUE|FLATBUSH AVENUE`. Names are the
+  clean-normalized ones (source contract: whitespace collapsed, upper-cased,
+  CROSS/OFF swap undone).
 
 ---
 

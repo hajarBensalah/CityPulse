@@ -186,15 +186,15 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "data-platform/spark/src/citypulse_spark/common/run.py": {
-    "mtime": 1796319007.028013,
-    "seen": 1796319586.4922853,
-    "ast_hash": "f026723150ba60750a271b220758b693",
+    "mtime": 1796338331.9703126,
+    "seen": 1796339057.1385517,
+    "ast_hash": "6bd0afe4292ec35e79856a3bea6b2baf",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/common/session.py": {
-    "mtime": 1796309461.4000616,
-    "seen": 1796310155.445639,
-    "ast_hash": "e206c6b0ba0a78fb806309049e613ebf",
+    "mtime": 1796333624.3721137,
+    "seen": 1796336081.270407,
+    "ast_hash": "a16119e4d0e15e0bfdcb363912be09fc",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/__init__.py": {
@@ -204,21 +204,21 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "data-platform/spark/src/citypulse_spark/jobs/clean_collisions.py": {
-    "mtime": 1796309739.7057238,
-    "seen": 1796310155.4457128,
-    "ast_hash": "00537c4b4cc12699891a3d5127ba99cf",
+    "mtime": 1796334078.8596835,
+    "seen": 1796336081.2706296,
+    "ast_hash": "72705e9bdf8ab3f9a295bd728edff031",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/collisions.py": {
-    "mtime": 1796072440.961958,
-    "seen": 1796294939.5777786,
-    "ast_hash": "1e85f90680bad75831164aa516cff839",
-    "semantic_hash": "1e85f90680bad75831164aa516cff839"
+    "mtime": 1796333655.8819673,
+    "seen": 1796336081.2706347,
+    "ast_hash": "47d6c16854fac77207864de1a24941e4",
+    "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/db_smoke.py": {
-    "mtime": 1796309921.8608348,
-    "seen": 1796310155.4457865,
-    "ast_hash": "415769bcd80959ae9d7245fd5baedd4d",
+    "mtime": 1796330999.0168366,
+    "seen": 1796331816.5601099,
+    "ast_hash": "77759ef6a37fd786364d332640304c98",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/reference_geo.py": {
@@ -246,9 +246,9 @@
     "semantic_hash": "7d4dc6d02495fceb122378cdf656dd74"
   },
   "data-platform/spark/tests/test_clean_collisions.py": {
-    "mtime": 1796309815.14061,
-    "seen": 1796310155.4459984,
-    "ast_hash": "7ee83aacea8dea0b7fd4d4195d115393",
+    "mtime": 1796335810.1545007,
+    "seen": 1796336081.271426,
+    "ast_hash": "42de12fb4bab8c410e91e12afb0ea795",
     "semantic_hash": ""
   },
   "data-platform/spark/tests/test_db_smoke.py": {
@@ -258,9 +258,9 @@
     "semantic_hash": "72779d9b596eb0613cd917beaee7974f"
   },
   "data-platform/spark/tests/test_run.py": {
-    "mtime": 1796309543.2089996,
-    "seen": 1796310155.4460642,
-    "ast_hash": "338dad441f0827350b03b1b304be536b",
+    "mtime": 1796338363.2786446,
+    "seen": 1796339057.1395676,
+    "ast_hash": "9ba3377255cb5f1492b3bd183896ea74",
     "semantic_hash": ""
   },
   "data-platform/spark/tests/test_smoke.py": {
@@ -288,15 +288,15 @@
     "semantic_hash": "2ef56486c579e561bd317089297568be"
   },
   "contracts/db/hotspots-v1.md": {
-    "mtime": 1796310150.3671298,
-    "seen": 1796310155.4463575,
-    "ast_hash": "2ccf87920aec02eca1e61e4cb872c927",
+    "mtime": 1796338380.6093585,
+    "seen": 1796339057.1397877,
+    "ast_hash": "46dd89908f3f48eaf78a87f7f6c96fc4",
     "semantic_hash": ""
   },
   "contracts/sources/nyc-collisions-h9gi.md": {
-    "mtime": 1796310150.3643062,
-    "seen": 1796310155.4463599,
-    "ast_hash": "7eea534695444664e7de731ccc047b4b",
+    "mtime": 1796336042.5280669,
+    "seen": 1796336081.2721949,
+    "ast_hash": "d201a6f25576f49c798381662eeb4a6a",
     "semantic_hash": ""
   },
   "docs/WEEK2-GUIDE.md": {
@@ -311,16 +311,34 @@
     "ast_hash": "7492e868b8d2c2ccd38c5b76e9980802",
     "semantic_hash": "7492e868b8d2c2ccd38c5b76e9980802"
   },
-  "# File Tree: CityPulse.md": {
-    "mtime": 1796304962.117019,
-    "seen": 1796308412.4276032,
-    "ast_hash": "a6d7874593d8fc2e37a4e7a5332aed0b",
-    "semantic_hash": ""
-  },
   "data-platform/spark/tests/test_reference_geo.py": {
     "mtime": 1796319077.1200569,
     "seen": 1796319586.4930215,
     "ast_hash": "d1b893ebdfac98b3d7b60db9bb005333",
+    "semantic_hash": ""
+  },
+  "docs/MIGRATION-FIX.md": {
+    "mtime": 1796333405.4186275,
+    "seen": 1796336081.2721977,
+    "ast_hash": "80e690364b0617f00fe9c92867c28ad9",
+    "semantic_hash": ""
+  },
+  "docs/WEEK3-GUIDE.md": {
+    "mtime": 1796319625.030229,
+    "seen": 1796331816.5613978,
+    "ast_hash": "7e785bb70c0fd447c055e7fa6b77c728",
+    "semantic_hash": ""
+  },
+  "data-platform/spark/tests/test_collisions.py": {
+    "mtime": 1796335810.1559992,
+    "seen": 1796336081.2714298,
+    "ast_hash": "91944b0d44ef758510050a500807ee43",
+    "semantic_hash": ""
+  },
+  "docs/WEEK4-GUIDE.md": {
+    "mtime": 1796338380.6103876,
+    "seen": 1796339057.140001,
+    "ast_hash": "9528d33d186846a7e09e40d8f4034127",
     "semantic_hash": ""
   }
 }

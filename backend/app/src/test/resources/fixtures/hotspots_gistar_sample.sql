@@ -2,8 +2,11 @@
 --
 -- 2 NTAs (2 boroughs), 4 H3 cells, one published run producing cell_gistar
 -- (4 rows for last36m/n_fatal + 1 row for 2024/n_fatal to prove the window
--- filter) and 2 clusters for last36m. A second, UNPUBLISHED run stages a
--- sentinel Gi* row (z=999) that must never surface through the API.
+-- filter) and 3 clusters for last36m: two for n_fatal and one for n_injury,
+-- so the /clusters variable filter can be exercised (contract v1.1 / V9 gave
+-- hotspots.cluster a variable dimension, PK (cluster_id, time_window,
+-- variable)). A second, UNPUBLISHED run stages a sentinel Gi* row (z=999)
+-- that must never surface through the API.
 --
 -- p-values are chosen so Benjamini-Hochberg at alpha=0.05 marks exactly the
 -- two Brooklyn cells (p=0.001, 0.004) significant and the two Manhattan cells
@@ -43,14 +46,18 @@ INSERT INTO staging.cell_gistar (cell_id, time_window, variable, z_score, p_valu
     ('892a1072823ffff', 'last36m', 'n_fatal', 0.5, 0.50,  'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2'),
     ('892a100d67bffff', '2024',    'n_fatal', 2.0, 0.03,  'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2');
 
--- Cluster staging: two clusters for last36m.
-INSERT INTO staging.cluster (cluster_id, time_window, geom, n_cells, run_id) VALUES
-    ('last36m-001', 'last36m',
+-- Cluster staging: every row carries a variable (V9). Two n_fatal clusters
+-- and one n_injury cluster, all last36m, so the variable filter can isolate.
+INSERT INTO staging.cluster (cluster_id, time_window, variable, geom, n_cells, run_id) VALUES
+    ('last36m-001', 'last36m', 'n_fatal',
      ST_SetSRID(ST_GeomFromText('MULTIPOLYGON(((-73.961 40.711,-73.959 40.711,-73.959 40.713,-73.961 40.713,-73.961 40.711)))'), 4326),
      3, 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2'),
-    ('last36m-002', 'last36m',
+    ('last36m-002', 'last36m', 'n_fatal',
      ST_SetSRID(ST_GeomFromText('MULTIPOLYGON(((-73.991 40.751,-73.989 40.751,-73.989 40.753,-73.991 40.753,-73.991 40.751)))'), 4326),
-     1, 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2');
+     1, 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2'),
+    ('last36m-003', 'last36m', 'n_injury',
+     ST_SetSRID(ST_GeomFromText('MULTIPOLYGON(((-73.962 40.712,-73.960 40.712,-73.960 40.714,-73.962 40.714,-73.962 40.712)))'), 4326),
+     2, 'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2');
 
 SELECT ops.publish(
     'a2a2a2a2-a2a2-a2a2-a2a2-a2a2a2a2a2a2'::uuid,

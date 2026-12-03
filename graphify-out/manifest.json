@@ -186,9 +186,9 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "data-platform/spark/src/citypulse_spark/common/run.py": {
-    "mtime": 1796330998.9939897,
-    "seen": 1796331816.559774,
-    "ast_hash": "faed3a4193d96bbfdb9c6cea0fb8361d",
+    "mtime": 1796338331.9703126,
+    "seen": 1796339057.1385517,
+    "ast_hash": "6bd0afe4292ec35e79856a3bea6b2baf",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/common/session.py": {
@@ -258,9 +258,9 @@
     "semantic_hash": "72779d9b596eb0613cd917beaee7974f"
   },
   "data-platform/spark/tests/test_run.py": {
-    "mtime": 1796330999.0178528,
-    "seen": 1796331816.5608652,
-    "ast_hash": "e974eb9582f0023a4bf2f169a720e793",
+    "mtime": 1796338363.2786446,
+    "seen": 1796339057.1395676,
+    "ast_hash": "9ba3377255cb5f1492b3bd183896ea74",
     "semantic_hash": ""
   },
   "data-platform/spark/tests/test_smoke.py": {
@@ -288,9 +288,9 @@
     "semantic_hash": "2ef56486c579e561bd317089297568be"
   },
   "contracts/db/hotspots-v1.md": {
-    "mtime": 1796336042.535836,
-    "seen": 1796336081.2721918,
-    "ast_hash": "d4deb07db9dee6b1297d07a4fa8da94b",
+    "mtime": 1796338380.6093585,
+    "seen": 1796339057.1397877,
+    "ast_hash": "46dd89908f3f48eaf78a87f7f6c96fc4",
     "semantic_hash": ""
   },
   "contracts/sources/nyc-collisions-h9gi.md": {
@@ -336,9 +336,9 @@
     "semantic_hash": ""
   },
   "docs/WEEK4-GUIDE.md": {
-    "mtime": 1796336068.4666505,
-    "seen": 1796336081.2723706,
-    "ast_hash": "ef96135ddf262c7b044b59827dfa4630",
+    "mtime": 1796338380.6103876,
+    "seen": 1796339057.140001,
+    "ast_hash": "9528d33d186846a7e09e40d8f4034127",
     "semantic_hash": ""
   }
 }

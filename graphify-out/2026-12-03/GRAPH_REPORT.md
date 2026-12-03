@@ -1,17 +1,17 @@
 # Graph Report - CityPulse  (2026-12-03)
 
 ## Corpus Check
-- 58 files · ~40,240 words
+- 60 files · ~43,447 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 16 file(s) not represented in the graph (top: (none) 9, .properties 2, .lock 2)
 
 ## Summary
-- 555 nodes · 948 edges · 40 communities (14 shown, 26 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 70 edges (avg confidence: 0.89)
+- 620 nodes · 1130 edges · 39 communities (14 shown, 25 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 87 edges (avg confidence: 0.9)
 - Token cost: 101,556 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d9c86380`
+- Built from commit: `115bba5f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -34,6 +34,7 @@
 - Load Protocol
 - Zone Profile Concepts
 - Rejection Rules
+- collisions.py
 - reference_geo.py
 - Collision ID Rule
 - Ingestion Package
@@ -43,33 +44,32 @@
 - CellMonthFact
 - H3Cell
 - PipelineRunRepository
-- Week 3 — Reference Geography (NTA + H3 grid)
 - test_run.py
 - Migration fix: DBs that applied the removed V8
 
 ## God Nodes (most connected - your core abstractions)
 1. `PipelineRun` - 24 edges
-2. `pipeline_run()` - 20 edges
+2. `pipeline_run()` - 22 edges
 3. `CellMonthFact` - 18 edges
 4. `DatabaseMigrationTest` - 18 edges
 5. `PipelineRun` - 17 edges
-6. `H3Cell` - 15 edges
-7. `run_job()` - 15 edges
-8. `environment` - 15 edges
-9. `clean()` - 14 edges
-10. `get_spark()` - 13 edges
+6. `get_spark()` - 16 edges
+7. `clean()` - 15 edges
+8. `H3Cell` - 15 edges
+9. `run_job()` - 15 edges
+10. `environment` - 15 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Files modified` --references--> `pipeline_run()`  [INFERRED]
-  docs/WEEK3-GUIDE.md → data-platform/spark/src/citypulse_spark/common/run.py
-- `1. Reference geo job` --references--> `build_nta()`  [INFERRED]
-  docs/WEEK3-GUIDE.md → data-platform/spark/src/citypulse_spark/jobs/reference_geo.py
-- `Files modified` --references--> `get_spark()`  [INFERRED]
+- `What each file does` --references--> `_jdbc()`  [INFERRED]
+  docs/WEEK4-GUIDE.md → data-platform/spark/src/citypulse_spark/common/session.py
+- `What each file does` --references--> `read_table()`  [INFERRED]
+  docs/WEEK4-GUIDE.md → data-platform/spark/src/citypulse_spark/common/session.py
+- `1. Reference geo job` --references--> `write_staging()`  [INFERRED]
   docs/WEEK3-GUIDE.md → data-platform/spark/src/citypulse_spark/common/session.py
-- `Files modified` --references--> `lake_path()`  [INFERRED]
-  docs/WEEK3-GUIDE.md → data-platform/spark/src/citypulse_spark/common/session.py
-- `Files modified` --references--> `write_staging()`  [INFERRED]
-  docs/WEEK3-GUIDE.md → data-platform/spark/src/citypulse_spark/common/session.py
+- `What each file does` --references--> `write_staging()`  [INFERRED]
+  docs/WEEK4-GUIDE.md → data-platform/spark/src/citypulse_spark/common/session.py
+- `What each file does` --references--> `_swap_cross_off()`  [INFERRED]
+  docs/WEEK4-GUIDE.md → data-platform/spark/src/citypulse_spark/jobs/clean_collisions.py
 
 ## Import Cycles
 - None detected.
@@ -79,19 +79,19 @@
 - **Hotspots Table Contract Evolution (v0 to v1 with staging)** — contracts_db_hotspots_v0_table_contract, contracts_db_hotspots_v1_table_contract, contracts_db_hotspots_v1_staging_publish, contracts_db_hotspots_v1_load_protocol [EXTRACTED 1.00]
 - **Three Use Cases Sharing H3 Grid and Signal Convergence** — readme_uc1_accident_hotspots, readme_uc2_cyclist_risk, readme_uc3_311_complaints, readme_h3_grid, readme_zone_profile, readme_convergence_rule [EXTRACTED 1.00]
 
-## Communities (40 total, 26 thin omitted)
+## Communities (39 total, 25 thin omitted)
 
 ### Community 1 - "Data Ingestion Pipeline"
 Cohesion: 0.08
 Nodes (19): _count_csv_rows(), _count_geojson_features(), _download_soda_paginated(), _download_url(), _get_db_conn(), ingest_collisions(), ingest_nta(), main() (+11 more)
 
 ### Community 2 - "Collision Cleaning Job"
-Cohesion: 0.09
-Nodes (21): lake_path(), _add_location_status(), _apply_vehicle_code_renames(), _cast_counts(), clean(), _derive_injury_totals(), _normalize_borough(), _normalize_street() (+13 more)
+Cohesion: 0.07
+Nodes (23): _add_location_status(), _apply_vehicle_code_renames(), _cast_counts(), clean(), _derive_injury_totals(), main(), _normalize_borough(), _normalize_street() (+15 more)
 
 ### Community 4 - "reference_geo.py"
-Cohesion: 0.08
-Nodes (18): _get_db_conn(), _git_sha(), pipeline_run(), _sedona_version(), _spark_version(), get_spark(), write_staging(), main() (+10 more)
+Cohesion: 0.07
+Nodes (25): _get_db_conn(), _git_sha(), pipeline_run(), _sedona_version(), _spark_version(), get_spark(), _jdbc(), lake_path() (+17 more)
 
 ### Community 5 - "Spring Boot Config"
 Cohesion: 0.07
@@ -125,37 +125,37 @@ Nodes (5): Load Protocol (staging to publish), Staging Schema + ops.publish() At
 Cohesion: 0.67
 Nodes (3): Signal Convergence Rule (Levels A/B/C), Zone Profile Module, ZoneSignalProvider Contract Interface
 
-### Community 20 - "reference_geo.py"
-Cohesion: 0.11
-Nodes (15): PipelineRun, build_nta(), features_df(), _reject(), _cells_of(), _feat(), grid(), _query() (+7 more)
+### Community 19 - "collisions.py"
+Cohesion: 0.08
+Nodes (29): build_facts(), _has_street(), main(), month_completeness(), prepare(), reconcile(), run_job(), street_month_fact() (+21 more)
 
-### Community 37 - "Week 3 — Reference Geography (NTA + H3 grid)"
-Cohesion: 0.17
-Nodes (11): 2. `pipeline_run(publish=...)` (additive), 4. Makefile target, 5. NTA download URL fix, Files modified, How to use everything, Overview, Results (2026-12-03, NTA snapshot `901df2da-cadb-4629-9392-1e89c108dc0a`), Run tests (+3 more)
+### Community 20 - "reference_geo.py"
+Cohesion: 0.08
+Nodes (22): PipelineRun, assign_nta(), build_grid(), build_nta(), features_df(), _reject(), _cells_of(), _feat() (+14 more)
 
 ### Community 38 - "test_run.py"
 Cohesion: 0.18
 Nodes (4): _mock_conn(), TestPipelineRunFailed, TestPipelineRunNormal, TestPipelineRunRejections
 
 ## Knowledge Gaps
-- **22 isolated node(s):** `citypulse-ingestion`, `citypulse-spark`, `dev.citypulse:app`, `Flyway Migration Plan (V1-V8)`, `Ingestion CLI (ingest.py)` (+17 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 224 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **26 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **22 isolated node(s):** `citypulse-ingestion`, `citypulse-spark`, `dev.citypulse:app`, `DB Smoke Test (staging + publish path)`, `Pipeline Run Context Manager (run.py)` (+17 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 241 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **25 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `pipeline_run()` connect `reference_geo.py` to `Collision Cleaning Job`, `reference_geo.py`, `Week 3 — Reference Geography (NTA + H3 grid)`, `test_run.py`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Why does `_has_street()` connect `collisions.py` to `CellMonthFact.java`?**
+  _High betweenness centrality (0.100) - this node is a cross-community bridge._
 - **Are the 7 inferred relationships involving `pipeline_run()` (e.g. with `.rejections()` and `.rows_rejected()`) actually correct?**
   _`pipeline_run()` has 7 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `citypulse-ingestion`, `citypulse-spark`, `dev.citypulse:app` to the rest of the system?**
   _22 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `PipelineRun` be split into smaller, more focused modules?**
   _Cohesion score 0.1 - nodes in this community are weakly interconnected._
-- **Why does `services` connect `services` to `Postgres Docker Config`, `Kafka Broker Config`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `_sums()` connect `collisions.py` to `CellMonthFact.java`?**
+  _High betweenness centrality (0.088) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `PipelineRun` (e.g. with `build_nta()` and `_reject()`) actually correct?**
   _`PipelineRun` has 4 INFERRED edges - model-reasoned connections that need verification._
 - **Should `Data Ingestion Pipeline` be split into smaller, more focused modules?**
-  _Cohesion score 0.08333333333333333 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.08326530612244898 - nodes in this community are weakly interconnected._

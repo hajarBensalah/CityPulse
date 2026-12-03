@@ -1,13 +1,15 @@
 {
   "0": "PipelineRun",
-  "4": "get_spark",
-  "8": "test_db_smoke.py",
+  "4": "Week 3 — Reference Geography (NTA + H3 grid)",
+  "8": "Week 4 — Collisions facts (clean → hotspots)",
+  "10": "test_smoke.py",
   "11": "services",
+  "19": "collisions.py",
   "20": "reference_geo.py",
   "33": "CellMonthFact",
   "34": "CellMonthFact.java",
   "35": "H3Cell",
   "36": "PipelineRunRepository",
-  "37": "# File Tree: CityPulse.md",
-  "38": "run.py"
+  "38": "test_run.py",
+  "39": "Migration fix: DBs that applied the removed V8"
 }

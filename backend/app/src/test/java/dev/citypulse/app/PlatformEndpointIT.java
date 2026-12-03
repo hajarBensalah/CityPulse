@@ -101,6 +101,39 @@ class PlatformEndpointIT extends BaseIntegrationTest {
         assertThat(body).containsAnyOf("\"status\":\"OK\"", "\"status\":\"STALE\"", "\"status\":\"UNKNOWN\"");
     }
 
+    @Test
+    void getFreshness_gridBlock_present_withLineage() {
+        // Publish ref.nta / ref.h3_cell (reference_geo run) on top of the base fixture.
+        loadFixture("fixtures/grid_lineage_sample.sql");
+
+        ResponseEntity<String> response = restTemplate.getForEntity(
+                baseUrl() + "/api/v1/platform/freshness",
+                String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body)
+                .contains("\"grid\"")
+                .contains("ref.nta")
+                .contains("ref.h3_cell")
+                .contains("\"gridVersion\":\"h3-4.1.1/nyc-bbox-v1\"")
+                .contains("\"h3Resolution\":9");
+    }
+
+    @Test
+    void getFreshness_gridBlock_emptyWhenNoRefPublished() {
+        // Base fixture publishes only hotspots tables, so no ref grid lineage.
+        ResponseEntity<String> response = restTemplate.getForEntity(
+                baseUrl() + "/api/v1/platform/freshness",
+                String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body).contains("\"grid\":[]");
+    }
+
     // ── Actuator ─────────────────────────────────────────────────────────────
 
     @Test

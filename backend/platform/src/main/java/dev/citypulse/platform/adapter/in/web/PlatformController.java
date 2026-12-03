@@ -36,7 +36,10 @@ public class PlatformController {
     }
 
     @GetMapping("/freshness")
-    @Operation(summary = "Data freshness report", description = "Returns freshness status per data source and published run per hotspots table.")
+    @Operation(summary = "Data freshness report",
+               description = "Returns freshness status per data source, the published run per table, and a "
+                       + "grid block with the live run, published time, grid version and H3 resolution for "
+                       + "ref.nta and ref.h3_cell.")
     public ResponseEntity<FreshnessResponse> getFreshness() {
         return ResponseEntity.ok(getFreshness.execute());
     }

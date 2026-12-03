@@ -134,6 +134,78 @@ class PlatformEndpointIT extends BaseIntegrationTest {
         assertThat(body).contains("\"grid\":[]");
     }
 
+    // ── Freshness comes only from ops.published_run (contract v1.1, Decision 6) ─
+
+    @Test
+    void getFreshness_successRunWithoutPublish_doesNotChangeFreshness() {
+        // A collisions_clean run ends SUCCESS reading a newer snapshot
+        // (data_as_of 2026-11-30) but publishes nothing. Freshness must still
+        // reflect the PUBLISHED snapshot (2026-10-31), never the clean run.
+        loadFixture("fixtures/success_no_publish_run.sql");
+
+        ResponseEntity<String> response = restTemplate.getForEntity(
+                baseUrl() + "/api/v1/platform/freshness",
+                String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = response.getBody();
+        assertThat(body).isNotNull();
+        // The source's "data as of" is the published snapshot, not the newer
+        // unpublished one, and the unpublished run never appears anywhere here.
+        assertThat(body).contains("\"dataAsOf\":\"2026-10-31\"");
+        assertThat(body).doesNotContain("2026-11-30");
+        assertThat(body).doesNotContain("88888888-8888-8888-8888-888888888888");
+    }
+
+    @Test
+    void getFreshness_perTable_matchesPublishedRun() {
+        // publishedRuns is exactly ops.published_run: the base fixture publishes
+        // only the three hotspots fact tables via ops.publish().
+        ResponseEntity<String> response = restTemplate.getForEntity(
+                baseUrl() + "/api/v1/platform/freshness",
+                String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body)
+                .contains("hotspots.cell_month_fact")
+                .contains("hotspots.unlocated_month")
+                .contains("hotspots.month_completeness")
+                // The one run that published those tables.
+                .contains("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    }
+
+    @Test
+    void getFreshness_tableNeverPublished_isAbsentNotError() {
+        // hotspots.cluster is never published by the base fixture: it simply
+        // does not appear in publishedRuns, and the endpoint still returns 200.
+        ResponseEntity<String> response = restTemplate.getForEntity(
+                baseUrl() + "/api/v1/platform/freshness",
+                String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body).doesNotContain("hotspots.cluster");
+    }
+
+    @Test
+    void getRuns_nonPublishingSuccessRun_stillListedInPipelineHealth() {
+        // The clean run published nothing, but pipeline health lists every run.
+        loadFixture("fixtures/success_no_publish_run.sql");
+
+        ResponseEntity<String> response = restTemplate.getForEntity(
+                baseUrl() + "/api/v1/platform/runs",
+                String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body).contains("collisions_clean");
+        assertThat(body).contains("88888888-8888-8888-8888-888888888888");
+    }
+
     // ── Actuator ─────────────────────────────────────────────────────────────
 
     @Test

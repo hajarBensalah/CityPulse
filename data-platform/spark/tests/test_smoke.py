@@ -1,16 +1,19 @@
 """Tests for the smoke job logic: H3 cell assignment and near-point grouping."""
 
+import os
+
 import pytest
-from pyspark.sql import SparkSession, functions as F
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
 from pyspark.sql.types import DoubleType, StringType, StructField, StructType
 from sedona.spark import SedonaContext
+
+pytestmark = pytest.mark.sedona
 
 
 @pytest.fixture(scope="module")
 def spark():
     """Module-scoped Sedona-enabled SparkSession for tests."""
-    import os
-
     jars_dir = os.environ.get("SEDONA_JARS_DIR", "/app/jars")
     sedona_jar = os.path.join(jars_dir, "sedona-spark-shaded-4.0_2.13-1.9.1.jar")
     geotools_jar = os.path.join(jars_dir, "geotools-wrapper-1.9.1-33.5.jar")

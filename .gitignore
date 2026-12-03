@@ -25,3 +25,6 @@ data-platform/lake/
 data-platform/*.md
 # Logs
 *.log
+
+# Graphify generated cache
+graphify-out/cache/

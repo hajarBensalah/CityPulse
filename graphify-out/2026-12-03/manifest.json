@@ -276,16 +276,16 @@
     "semantic_hash": "52990ae23c20c8a3ff5b1f8922076294"
   },
   "docker-compose.yml": {
-    "mtime": 1796242437.8140152,
-    "seen": 1796294939.5778341,
-    "ast_hash": "13f17639f9ae1c3f657b2f251b38e632",
-    "semantic_hash": "13f17639f9ae1c3f657b2f251b38e632"
+    "mtime": 1796297912.4704187,
+    "seen": 1796298532.8507793,
+    "ast_hash": "117f843c92809351c9225a09b7bac733",
+    "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796242437.8023827,
-    "seen": 1796294939.5778396,
-    "ast_hash": "7867518cbca93626c535bc3e3ad5487b",
-    "semantic_hash": "7867518cbca93626c535bc3e3ad5487b"
+    "mtime": 1796299422.1031706,
+    "seen": 1796299428.6504095,
+    "ast_hash": "3e96198a6cdbc7bf2aad92c73a2005d4",
+    "semantic_hash": ""
   },
   "contracts/db/hotspots-v0.md": {
     "mtime": 1796127035.097118,
@@ -306,10 +306,10 @@
     "semantic_hash": "52f6e332316092a5a5e12c874ef91122"
   },
   "docs/WEEK2-GUIDE.md": {
-    "mtime": 1796246532.2539344,
-    "seen": 1796294939.5778606,
-    "ast_hash": "e536e36a585cb220c43f7686a1170de9",
-    "semantic_hash": "e536e36a585cb220c43f7686a1170de9"
+    "mtime": 1796299427.4896529,
+    "seen": 1796299428.6504302,
+    "ast_hash": "521ed1afa6a915d4b4d63d3b2e129049",
+    "semantic_hash": ""
   },
   "docs/adr/0004-spark-jobs-in-pyspark.md": {
     "mtime": 1796072152.8079607,

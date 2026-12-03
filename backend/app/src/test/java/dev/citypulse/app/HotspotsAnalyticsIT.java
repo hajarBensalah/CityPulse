@@ -1,0 +1,122 @@
+package dev.citypulse.app;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class HotspotsAnalyticsIT extends BaseIntegrationTest {
+
+    @Autowired
+    private TestRestTemplate restTemplate;
+
+    @BeforeEach
+    void loadData() {
+        loadFixture("fixtures/hotspots_gistar_sample.sql");
+    }
+
+    private ResponseEntity<String> get(String path) {
+        return restTemplate.getForEntity(baseUrl() + path, String.class);
+    }
+
+    // ── GET /api/v1/hotspots/gistar ─────────────────────────────────────────
+
+    @Test
+    void gistar_happyPath_rankedAndCorrected() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/gistar?window=last36m&variable=n_fatal");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = r.getBody();
+        assertThat(body)
+                .contains("\"window\":\"last36m\"")
+                .contains("\"variable\":\"n_fatal\"")
+                .contains("\"totalTests\":4")
+                .contains("\"alpha\":0.05")
+                // top cell is the highest z-score, rank 1, significant
+                .contains("\"cellId\":\"892a100d67bffff\"")
+                .contains("\"rank\":1")
+                .contains("\"significant\":true")
+                .contains("\"significant\":false")
+                .contains("\"provenance\"");
+    }
+
+    @Test
+    void gistar_unpublishedSentinelNeverReturned() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/gistar?window=last36m&variable=n_fatal");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody()).doesNotContain("999");
+    }
+
+    @Test
+    void gistar_boroughFilter_keepsTotalTests() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/gistar?window=last36m&variable=n_fatal&borough=BROOKLYN");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = r.getBody();
+        assertThat(body).contains("\"totalTests\":4");          // family size unchanged
+        assertThat(body).contains("BROOKLYN").doesNotContain("MANHATTAN");
+    }
+
+    @Test
+    void gistar_windowFilter_isolatesFamily() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/gistar?window=2024&variable=n_fatal");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody()).contains("\"totalTests\":1");
+    }
+
+    @Test
+    void gistar_limitRespected() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/gistar?window=last36m&variable=n_fatal&limit=1");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // exactly one cell entry (one "rank" occurrence)
+        assertThat(countOccurrences(r.getBody(), "\"rank\"")).isEqualTo(1);
+    }
+
+    @Test
+    void gistar_badWindow_returns400() {
+        assertThat(get("/api/v1/hotspots/gistar?window=1999&variable=n_fatal").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void gistar_badVariable_returns400() {
+        assertThat(get("/api/v1/hotspots/gistar?window=last36m&variable=n_bogus").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    // ── GET /api/v1/hotspots/clusters ───────────────────────────────────────
+
+    @Test
+    void clusters_happyPath_featureCollection() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/clusters?window=last36m");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = r.getBody();
+        assertThat(body)
+                .contains("\"type\":\"FeatureCollection\"")
+                .contains("\"clusterId\":\"last36m-001\"")
+                .contains("\"nCells\":3")
+                .contains("coordinates")
+                .contains("\"publishedAt\"");
+    }
+
+    @Test
+    void clusters_emptyWindow_returnsEmptyFeatures() {
+        ResponseEntity<String> r = get("/api/v1/hotspots/clusters?window=2025");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody()).contains("\"features\":[]");
+    }
+
+    @Test
+    void clusters_badWindow_returns400() {
+        assertThat(get("/api/v1/hotspots/clusters?window=1999").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    private static int countOccurrences(String text, String sub) {
+        int n = 0, i = 0;
+        while ((i = text.indexOf(sub, i)) != -1) { n++; i += sub.length(); }
+        return n;
+    }
+}

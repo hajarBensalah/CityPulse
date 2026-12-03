@@ -6,7 +6,7 @@ RUN_INGEST     := $(COMPOSE) run --rm --build ingestion
 
 .PHONY: build up down logs ps migrate db-roles smoke notebook install
 .PHONY: install-spark install-ingestion lint-spark lint-ingestion test-spark test-ingestion lint test
-.PHONY: ingest-collisions ingest-collisions-soda ingest-nta clean test-db test-sedona db-smoke reference-geo
+.PHONY: ingest-collisions ingest-collisions-soda ingest-nta clean test-db test-sedona db-smoke reference-geo collisions
 
 # ── Infrastructure ─────────────────────────────────────
 build:
@@ -95,6 +95,11 @@ reference-geo:
 	$(RUN_SPARK) citypulse_spark.jobs.reference_geo --snapshot-id $(SNAPSHOT_ID)
 
 # ── DB smoke ──────────────────────────────────────────
+# Clean snapshot → hotspots facts (needs `make clean` + `make reference-geo` first).
+collisions:
+	$(if $(SNAPSHOT_ID),,$(error usage: make collisions SNAPSHOT_ID=<uuid>))
+	$(RUN_SPARK) citypulse_spark.jobs.collisions --snapshot-id $(SNAPSHOT_ID)
+
 db-smoke:
 	$(RUN_SPARK) citypulse_spark.jobs.db_smoke
 

@@ -1,6 +1,7 @@
 # CityPulse Backend — Current State
 
-_Snapshot: 2026-12-04 · branch `feature/backend-week5-realdata-docs` (off `backend_dev`)_
+_Snapshot: 2026-12-04 · branch `feature/backend-week5-gistar-e2e` (off `backend_dev`,
+which now carries the merged Data-Dev week-5 `gistar` job output)_
 
 ## Overview
 
@@ -48,6 +49,7 @@ DB access via `JdbcClient` with SQL files in `src/main/resources/sql/<module>/`.
 | `GET /api/v1/hotspots/gistar?window&variable&borough&limit` | **(Week 3)** Ranked Gi* cells; BH FDR correction; `significant` flag; z-score ranking. `limit` capped by `citypulse.hotspots.max-page-size` → 400 |
 | `GET /api/v1/hotspots/cells/{cellId}/gistar?window&variable` | **(Week 5)** Gi* stats for one cell. Unknown cell → 404; known cell outside the Gi* universe → 200 `hasData:false` (null stats); scored cell → 200 with z/p, BH `significant`, `hotspot` (z>0 ∧ significant) and family `rank` |
 | `GET /api/v1/hotspots/clusters?window[&variable]` | **(Week 3)** Hotspot clusters as a GeoJSON FeatureCollection |
+| `GET /api/v1/hotspots/windows` | **(Week 5)** Resolved calendar range of each time window (contract v1.2 G2). Year windows = Jan–Dec (first-of-month); `last36m` = 36 months ending at the latest `COMPLETE` month of `month_completeness` (inclusive); `last36m` null/null until completeness is published |
 
 ### `usecase-hotspots` → `geo` sub-package — reference geography **(Week 3)**
 | Endpoint | Purpose |
@@ -94,13 +96,15 @@ All surfaced as `citypulse.*` keys in `application.yml`.
   `month_completeness`, `street_month_fact`, from snapshot `0a73e058`. →
   `/hotspots/cells/{id}/months`, `/data-quality` and `/platform/freshness` run
   against real data; perf measured in `docs/PERF-WEEK5.md`.
-- **No real Spark output yet:** `hotspots.cell_gistar` and `hotspots.cluster` —
-  Spark's `gistar`/`cluster` jobs do not exist. The `/hotspots/gistar`,
-  `/cells/{id}/gistar` and `/clusters` endpoints run against fixtures in CI
-  (`hotspots_gistar_sample.sql`, `hotspots_gistar_realistic.sql`) and, in local
-  dev, against the **dev seed** (`infra/postgres/dev-seed/`, same realistic SQL
-  published through `ops.publish`) so the frontend has data. They serve real
-  output unchanged once the jobs run — `cluster_id` is read opaquely.
+- **Real Gi*/cluster output now exists (Week 5, merged from Data-Dev):** the
+  `gistar` job (gistar-v1, contract v1.2) publishes `hotspots.cell_gistar`
+  (151,640 rows — 20 `(window, variable)` families of ~7,570–7,621 universe
+  cells) and `hotspots.cluster` (706 clusters, 11,123 cells) in one
+  `ops.publish` (shared `run_id`). → `/hotspots/gistar`, `/cells/{id}/gistar`,
+  `/clusters` and `/windows` run against real data locally; perf re-measured in
+  `docs/PERF-WEEK5.md`. CI still uses the fixtures
+  (`hotspots_gistar_sample.sql`, `hotspots_gistar_realistic.sql`); the backend
+  reads `cluster_id` opaquely so no code changed when the real job landed.
 - **grid_version mismatch:** the deleted Flyway grid seed wrote
   `h3-4.1.0/nyc-bbox-v1`; the Week-3 docs/data use `h3-4.1.1/nyc-bbox-v1`.
   Fixtures use `4.1.1`. See OPEN QUESTIONS.
@@ -257,3 +261,50 @@ Branch `feature/backend-week5-realdata-docs`.
 - None blocking. The only nuance: the brief offered "200 vs 404" for a universe-
   excluded cell; we chose 200 (decision 1). If the contract later mandates 404,
   it is a one-line change in `GetCellGistarUseCase` + the OpenAPI text.
+
+## DECISIONS TAKEN (Week 5 — Gi* end-to-end & contract v1.2 audit)
+
+Branch `feature/backend-week5-gistar-e2e`. Real gistar-v1 data is now in the
+local DB (see "Real data vs. test data"). `mvn verify` green (app module: 76
+tests; +4 `GetWindowsUseCaseTest`, +2 `HotspotsEndpointIT`, +2
+`HotspotsGistarRealisticIT`).
+
+1. **BH hotspots == cluster cells is proven end-to-end on real data, not just
+   by construction.** For all 20 `(time_window, variable)` families, an
+   independent BH-in-SQL re-derivation (matching `BenjaminiHochberg`) of the
+   hotspot set (z>0 ∧ BH-significant, α=0.05) equals the cells spatially inside
+   `hotspots.cluster.geom` (`ST_Contains(cluster, ST_PointOnSurface(cell))`):
+   **0 mismatches**, and `sum(cluster.n_cells)` = 11,123 = the cells inside the
+   geometry. Committed as `docs/verify/verify-gistar-clusters.sql` (hard
+   verdict: RAISEs on any mismatch). Chosen over reconstructing `cluster_id`
+   because the spatial check trusts only the published geometry the API serves,
+   not the cluster-build code or the id hash.
+2. **CI regression guard is a cross-endpoint count invariant.** For every
+   fixture family, the backend `/gistar` hotspot count (its own BH over the
+   dense family) must equal `sum(cluster.n_cells)`
+   (`HotspotsGistarRealisticIT.everyFamily_…`). Clusters of one family never
+   share a cell (G5), so count equality suffices for CI; exact membership
+   identity stays pinned by the existing `cluster_id = sha256(...)` tests and
+   proven exhaustively on real data by the SQL script.
+3. **Contract gap found and fixed: window→date resolution (G2).** The contract
+   requires the backend to label maps with the same window dates the job used,
+   but nothing resolved a window code to a range (`TimeWindow` only claimed to
+   in a javadoc). Added `GET /api/v1/hotspots/windows`. **Chosen a dedicated
+   endpoint** over embedding `from`/`to` in `/gistar` + `/cells/{id}/gistar` +
+   `/clusters`: one cacheable source of truth, lower blast radius (no reshaping
+   of three existing response contracts). Year windows resolve in-JVM;
+   `last36m` anchors on the latest `COMPLETE` month of the published
+   `month_completeness` (new `latest_complete_month.sql`), so a partly loaded
+   `INCOMPLETE_MONTH` never becomes its upper bound. Unresolved (null/null) when
+   no completeness is published.
+4. **Contract checks that passed unchanged:** (a) *raw two-sided p* — the API
+   returns `cell_gistar.p_value` verbatim; only `significant` carries the BH
+   decision. Pinned by `gistar_pValueIsRawAndTwoSided` (equal |z| of opposite
+   sign share a p; rank-1 cell keeps the exact stored value). (b) *universe = no
+   data, not error* — a known cell outside the window's universe is 200 +
+   `hasData:false`, an empty family/clusters window is 200 empty; already
+   covered, re-confirmed on real data.
+5. **No V10.** Re-measured Gi*/ranking/per-cell/cluster on real data: worst p95
+   24.6 ms, worst cold query 33.5 ms (dense 7,621-cell family, index-served by
+   V6 `idx_cell_gistar_window_var`). Nothing near the 300 ms budget, so no index
+   and no migration proposed. See `docs/PERF-WEEK5.md`.

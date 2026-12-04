@@ -1,6 +1,6 @@
 # CityPulse Backend — Current State
 
-_Snapshot: 2026-12-03 · branch `feature/backend-week3-geo-analytics` (off `backend_dev`)_
+_Snapshot: 2026-12-04 · branch `feature/backend-week5-gistar-ready` (off `backend_dev`)_
 
 ## Overview
 
@@ -45,7 +45,8 @@ DB access via `JdbcClient` with SQL files in `src/main/resources/sql/<module>/`.
 |----------|---------|
 | `GET /api/v1/hotspots/cells/{cellId}/months?from&to` | Raw monthly crash counts for one H3 cell (`Nature=OBSERVED`) |
 | `GET /api/v1/hotspots/data-quality?borough` | Unlocated-crash share + month completeness flags |
-| `GET /api/v1/hotspots/gistar?window&variable&borough&limit` | **(Week 3)** Ranked Gi* cells; BH FDR correction; `significant` flag; z-score ranking |
+| `GET /api/v1/hotspots/gistar?window&variable&borough&limit` | **(Week 3)** Ranked Gi* cells; BH FDR correction; `significant` flag; z-score ranking. `limit` capped by `citypulse.hotspots.max-page-size` → 400 |
+| `GET /api/v1/hotspots/cells/{cellId}/gistar?window&variable` | **(Week 5)** Gi* stats for one cell. Unknown cell → 404; known cell outside the Gi* universe → 200 `hasData:false` (null stats); scored cell → 200 with z/p, BH `significant`, `hotspot` (z>0 ∧ significant) and family `rank` |
 | `GET /api/v1/hotspots/clusters?window[&variable]` | **(Week 3)** Hotspot clusters as a GeoJSON FeatureCollection |
 
 ### `usecase-hotspots` → `geo` sub-package — reference geography **(Week 3)**
@@ -57,7 +58,9 @@ DB access via `JdbcClient` with SQL files in `src/main/resources/sql/<module>/`.
 | `GET /api/v1/geo/cells/{cellId}` | One cell + nullable NTA/borough + gridVersion |
 
 **Config:** `citypulse.geo.max-cells` (5000), `citypulse.geo.max-bbox-area-sq-deg`
-(0.5), `citypulse.hotspots.alpha` (0.05), `citypulse.freshness.stale-threshold-days` (14).
+(0.5), `citypulse.hotspots.alpha` (0.05), `citypulse.hotspots.max-page-size` (500,
+**Week 5** — `/gistar?limit` cap), `citypulse.freshness.stale-threshold-days` (14).
+All surfaced as `citypulse.*` keys in `application.yml`.
 
 ## Key invariants
 - **Published-run filter:** every `hotspots.*` query (incl. `cell_gistar`,
@@ -71,6 +74,13 @@ DB access via `JdbcClient` with SQL files in `src/main/resources/sql/<module>/`.
   raw in the DB; Benjamini-Hochberg runs over the full `(window, variable)`
   family in `BenjaminiHochberg` / `GetGistarRankingUseCase`.
 - **GeoJSON** is produced by `ST_AsGeoJSON` and embedded via `@JsonRawValue`.
+- **Published reads are cached by run_id (Week 5):** the Gi* family and cluster
+  reads are cached (`ConcurrentMapCacheManager`) keyed by the live
+  `ops.published_run.run_id` for the table. A new `ops.publish()` rewrites that
+  run_id, so the key changes and stale entries are never served — no explicit
+  eviction. Implemented in the outbound adapters (`@Cacheable` + `@Lazy`
+  self-reference so the proxy applies); borough/limit/variable filtering happens
+  **after** the cached fetch, so results are unchanged.
 
 ## Real data vs. test data
 - **Real (Spark `reference_geo`, loaded on `backend_dev`):** `ref.nta`
@@ -103,19 +113,21 @@ V7 `ops.publish()` · V8 grants.
 - `BaseIntegrationTest` — shared Testcontainers (`postgis/postgis:17-3.7` +
   `postgresql-17-h3`), fixtures via `ResourceDatabasePopulator`, `cleanup.sql`
   truncation after each test.
+- `BaseIntegrationTest` also clears all caches after each test (fixtures reuse
+  run_ids, so a cached family must not leak between tests).
 - Fixtures: `hotspots_sample.sql` (unchanged), `geo_sample.sql` (real res-9
   cells via the h3 extension incl. null-NTA harbor cells), `grid_lineage_sample.sql`
-  (publishes ref via `ops.publish`), `hotspots_gistar_sample.sql`
-  (gi*/cluster + unpublished sentinel).
-- **112 tests**, all green (`mvn verify`). Baseline was 45; +67 added, none
-  removed or modified except additive fixture loading.
-  - IT: `GeoEndpointIT` (17), `HotspotsAnalyticsIT` (10), `GeoCellCapIT` (1),
-    `HotspotsEndpointIT` (7), `PlatformEndpointIT` (9), `DatabaseMigrationTest` (7).
-  - Unit/arch: `BboxTest` (7), `GetCellsUseCaseTest` (5),
-    `GetGistarRankingUseCaseTest` (8), `BenjaminiHochbergTest` (4),
-    `BoroughTest` (5), `VariableTest` (4), `CellIdTest` (8), `MonthTest` (5),
-    `GeoArchTest` (4), `HotspotsArchTest` (4), `PlatformArchTest` (4),
-    `CrossModuleArchTest` (3).
+  (publishes ref via `ops.publish`), `hotspots_gistar_sample.sql` (**Week 5:**
+  now follows the universe rule — a harbor cell with no `cell_gistar` row, and all
+  4 variables dense over the 4-cell `last36m` universe; `2024/n_fatal` kept as a
+  single-row window probe + unpublished sentinel), `hotspots_gistar_republish.sql`
+  (**Week 5:** second publish with a new run_id for the cache-invalidation IT).
+- **All green (`mvn verify`, Docker required for Testcontainers).** Week 5 added
+  19 tests:
+  - IT: `HotspotsAnalyticsIT` +5 (4 per-cell Gi* + 1 cache-invalidation),
+    `GeoEndpointIT` +1 (bbox-area 400), new `GistarPageSizeCapIT` (2).
+  - Unit: `BenjaminiHochbergTest` +3 (m=1, ties), `GetGistarRankingUseCaseTest`
+    +1 (page-size cap), new `GetCellGistarUseCaseTest` (7).
 
 ## OPEN QUESTIONS for Zakariae
 
@@ -144,4 +156,52 @@ V7 `ops.publish()` · V8 grants.
    has only `(cluster_id, time_window)`. Should clusters become per-variable, or
    should the param be dropped?
 7. **`cluster_id` format.** Still open from the contract (UUID vs deterministic
-   hash vs sequential). Fixtures use `<window>-NNN` placeholders.
+   hash vs sequential). Fixtures use `<window>-NNN` placeholders. Zakariae's
+   Week-5 plan is `sha256('<window>|<variable>|<sorted cell_ids>')[:16]`; the
+   backend stores/returns `cluster_id` opaquely, so no code change is needed when
+   that lands.
+
+## DECISIONS TAKEN (Week 5)
+
+Chosen without blocking when the brief left a choice; recorded here per the
+working agreement.
+
+1. **Per-cell "no data" is `200` + `hasData:false` + null stats, not `404`.** A
+   cell present in `ref.h3_cell` is a real resource; being outside the Gi*
+   universe (cells with an NTA or ≥1 crash) for a given window/variable is a
+   *successful empty answer*, not a missing resource. `404` is reserved for an
+   **unknown** cell id; a malformed id is `400` (existing `InvalidCellIdException`).
+   Documented in the endpoint's OpenAPI `@Operation`. This keeps the three states
+   unambiguous for the frontend.
+2. **`significant` vs `hotspot` are distinct fields.** `significant` remains the
+   Benjamini-Hochberg (two-sided) decision — identical to the `/gistar` list, so
+   the meaning never shifts between endpoints. The team's hotspot rule (z>0 ∧
+   BH-significant) is exposed as a **separate** `hotspot` boolean, rather than
+   silently redefining `significant`.
+3. **BH lives in exactly one place.** `BenjaminiHochberg.significant(double[],
+   double)` is the sole implementation; both `GetGistarRankingUseCase` and
+   `GetCellGistarUseCase` call it, and the per-cell `rank` reuses the same
+   comparator (z desc, cellId asc) as the ranked list. Unit tests pin the
+   algorithm with hand-computed expectations including ties and m=1.
+4. **Caching is per published run_id, in-process, in the outbound adapters.**
+   Keying on `ops.published_run.run_id` means a republish invalidates implicitly
+   (new key) with no eviction logic. Placed in the adapters (an infrastructure
+   concern) via `@Cacheable` + `@Lazy` self-reference so the Spring proxy
+   applies; `ConcurrentMapCacheManager` avoids a new dependency. Use cases and
+   their unit tests were untouched except the page-size cap. An IT
+   (`gistar_republish_invalidatesCache`) proves invalidation end-to-end.
+5. **Limits return `400` via the existing `ProblemDetail` model.** New
+   `citypulse.hotspots.max-page-size` (500) caps `/gistar?limit`; the bbox-area
+   cap (`citypulse.geo.max-bbox-area-sq-deg`, 0.5) was already enforced in
+   `Bbox.parse` and now has an end-to-end IT.
+6. **Fixture `2024/n_fatal` intentionally breaks the universe rule** (1 of 4
+   cells) to keep `totalTests=1` for the window-isolation test; `last36m` is the
+   universe-complete window (all 4 variables × 4 cells). Called out in the
+   fixture header so it is not mistaken for a bug.
+7. **No schema change / no migration.** V9 already gave `hotspots.cluster` its
+   `variable` dimension; Week-5 work needed no DDL.
+
+### Disagreements with the contract / notes
+- None blocking. The only nuance: the brief offered "200 vs 404" for a universe-
+  excluded cell; we chose 200 (decision 1). If the contract later mandates 404,
+  it is a one-line change in `GetCellGistarUseCase` + the OpenAPI text.

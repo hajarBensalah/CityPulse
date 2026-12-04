@@ -14,7 +14,7 @@ import static org.mockito.Mockito.*;
 class GetGistarRankingUseCaseTest {
 
     private final GistarQueryPort port = mock(GistarQueryPort.class);
-    private final GetGistarRankingUseCase useCase = new GetGistarRankingUseCase(port, 0.05);
+    private final GetGistarRankingUseCase useCase = new GetGistarRankingUseCase(port, 0.05, 500);
 
     private static GistarCell cell(String id, String borough, double z, double p) {
         return new GistarCell(id, borough, z, p, null);
@@ -91,6 +91,14 @@ class GetGistarRankingUseCaseTest {
     void nonPositiveLimit_rejected() {
         assertThatThrownBy(() -> useCase.execute("last36m", "n_fatal", null, 0))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void limitAboveMaxPageSize_rejected() {
+        GetGistarRankingUseCase capped = new GetGistarRankingUseCase(port, 0.05, 10);
+        assertThatThrownBy(() -> capped.execute("last36m", "n_fatal", null, 11))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maximum page size");
     }
 
     @Test

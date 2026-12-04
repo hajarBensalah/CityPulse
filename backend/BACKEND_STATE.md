@@ -1,6 +1,6 @@
 # CityPulse Backend — Current State
 
-_Snapshot: 2026-12-04 · branch `feature/backend-week5-gistar-ready` (off `backend_dev`)_
+_Snapshot: 2026-12-04 · branch `feature/backend-week5-realdata-docs` (off `backend_dev`)_
 
 ## Overview
 
@@ -89,10 +89,18 @@ All surfaced as `citypulse.*` keys in `application.yml`.
   `nta_code`/`borough`, the rest NULL together). `ops.published_run` has rows
   for `ref.nta` and `ref.h3_cell`. → `/geo/*` and the freshness grid block run
   against real data.
-- **Test data only:** `hotspots.cell_gistar` and `hotspots.cluster` — Spark's
-  `gistar`/`cluster` jobs do not exist yet. The `/hotspots/gistar` and
-  `/hotspots/clusters` endpoints are exercised **only by fixtures**
-  (`hotspots_gistar_sample.sql`); they will serve real data once those jobs run.
+- **Real (Week-4 `collisions`, loadable locally):** `hotspots.cell_month_fact`
+  (482,666 rows / 6,699 cells / 128 months), `unlocated_month`,
+  `month_completeness`, `street_month_fact`, from snapshot `0a73e058`. →
+  `/hotspots/cells/{id}/months`, `/data-quality` and `/platform/freshness` run
+  against real data; perf measured in `docs/PERF-WEEK5.md`.
+- **No real Spark output yet:** `hotspots.cell_gistar` and `hotspots.cluster` —
+  Spark's `gistar`/`cluster` jobs do not exist. The `/hotspots/gistar`,
+  `/cells/{id}/gistar` and `/clusters` endpoints run against fixtures in CI
+  (`hotspots_gistar_sample.sql`, `hotspots_gistar_realistic.sql`) and, in local
+  dev, against the **dev seed** (`infra/postgres/dev-seed/`, same realistic SQL
+  published through `ops.publish`) so the frontend has data. They serve real
+  output unchanged once the jobs run — `cluster_id` is read opaquely.
 - **grid_version mismatch:** the deleted Flyway grid seed wrote
   `h3-4.1.0/nyc-bbox-v1`; the Week-3 docs/data use `h3-4.1.1/nyc-bbox-v1`.
   Fixtures use `4.1.1`. See OPEN QUESTIONS.
@@ -200,6 +208,50 @@ working agreement.
    fixture header so it is not mistaken for a bug.
 7. **No schema change / no migration.** V9 already gave `hotspots.cluster` its
    `variable` dimension; Week-5 work needed no DDL.
+
+## DECISIONS TAKEN (Week 5 — real data & docs)
+
+Branch `feature/backend-week5-realdata-docs`.
+
+1. **Ran the real Week-4 pipeline locally; perf is well under budget.** Loaded
+   real data via `make reference-geo` + `clean` + `collisions` (snapshot
+   `0a73e058`, 482,666 `cell_month_fact` rows / 6,699 cells / 128 months). Every
+   cell-month/hotspots endpoint benchmarks at p50 3–7 ms, worst p95 31 ms;
+   `EXPLAIN ANALYZE` shows all queries index-served and sub-millisecond. **No
+   index needed, no V10 proposed.** Full write-up in `docs/PERF-WEEK5.md`
+   (bench script `docs/perf/bench-week5.sh`). The one un-measured path is
+   Gi*/cluster (Spark jobs absent) — flagged to re-measure once dense.
+2. **Jobs run as the DB superuser locally.** `.env` had no `PGUSER/PGPASSWORD/
+   PGDATABASE`; rather than mint a new login role, the data-platform jobs point
+   at the existing superuser (has all writer privileges, can `EXECUTE
+   ops.publish`). `.env` is gitignored so no secret is committed. Real
+   environments should point `PGUSER` at the `citypulse_writer` login
+   (`make db-roles`); noted inline in `.env`.
+3. **Realistic Gi* fixture is generated, not hand-written.**
+   `infra/postgres/dev-seed/gen_gistar_fixture.py` emits
+   `hotspots_gistar_realistic.sql`: 5 windows × 4 variables dense over a 15-cell
+   universe (14 NTA cells + 1 non-NTA cell in the universe via a crash; +1
+   excluded cell for the `hasData:false` path), **real res-9 cell ids**, true
+   two-sided normal p-values, and clusters that are the **connected components
+   of the BH hotspots** with `cluster_id = sha256('<w>|<v>|<sorted ids>')[:16]`.
+   The generator *asserts* BH reproduces the intended hotspots, so the fixture is
+   correct by construction. Exercised by `HotspotsGistarRealisticIT` (13 tests;
+   the cluster-id assertion recomputes the sha256 in Java).
+4. **Dev seed reuses the collisions snapshot.** `seed_gistar_dev.sh` publishes
+   the same fixture to the dev DB (idempotent) so the frontend has Gi*/cluster
+   data, then repoints the seed run at the live collisions snapshot (as a real
+   derived `gistar` run would) so `/platform/freshness` keeps the true
+   collisions `data_as_of` instead of the fixture placeholder. See
+   `infra/postgres/dev-seed/README.md`.
+5. **OpenAPI completed with real, fixture-derived examples.** `/clusters`,
+   per-cell Gi*, Gi* ranking, cell-month, data-quality and `/platform/freshness`
+   now document every status (200 with example, 400, 404, and the per-cell
+   `hasData:false` example), all query params, and the `max-page-size` cap.
+   Examples use real cell ids and the dev-seed run/provenance so they match what
+   the API actually returns.
+6. **`graphify-out/` is ignored and untracked.** Code-graph tooling output
+   (100 files under `graphify-out/` and `data-platform/graphify-out/`), not
+   source.
 
 ### Disagreements with the contract / notes
 - None blocking. The only nuance: the brief offered "200 vs 404" for a universe-

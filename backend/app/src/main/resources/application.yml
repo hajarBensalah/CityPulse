@@ -22,6 +22,14 @@ spring:
 
 server:
   port: 8083
+  # Transparent HTTP gzip: only kicks in when the client sends Accept-Encoding and
+  # the body is large enough, so existing endpoints behave identically. It matters
+  # for /hotspots/gistar/layer, whose full-family JSON can be ~700 kB uncompressed
+  # (~7,600 cells) and compresses to well under a tenth of that.
+  compression:
+    enabled: true
+    mime-types: application/json,application/problem+json
+    min-response-size: 2048
 
 management:
   endpoints:

@@ -20,12 +20,15 @@ public class GetGistarRankingUseCase {
 
     private final GistarQueryPort port;
     private final double alpha;
+    private final int maxPageSize;
 
     public GetGistarRankingUseCase(
             GistarQueryPort port,
-            @Value("${citypulse.hotspots.alpha:0.05}") double alpha) {
+            @Value("${citypulse.hotspots.alpha:0.05}") double alpha,
+            @Value("${citypulse.hotspots.max-page-size:500}") int maxPageSize) {
         this.port = port;
         this.alpha = alpha;
+        this.maxPageSize = maxPageSize;
     }
 
     /**
@@ -48,6 +51,10 @@ public class GetGistarRankingUseCase {
         int max = (limit == null) ? DEFAULT_LIMIT : limit;
         if (max <= 0) {
             throw new IllegalArgumentException("limit must be positive. Got: " + limit);
+        }
+        if (max > maxPageSize) {
+            throw new IllegalArgumentException(
+                    "limit " + max + " exceeds the maximum page size of " + maxPageSize + ".");
         }
 
         List<GistarCell> family = port.findGistar(window.code(), variable.code());

@@ -5,8 +5,10 @@ import dev.citypulse.hotspots.application.GetCellGistarUseCase;
 import dev.citypulse.hotspots.application.GetCellMonthsUseCase;
 import dev.citypulse.hotspots.application.GetClustersUseCase;
 import dev.citypulse.hotspots.application.GetDataQualityUseCase;
+import dev.citypulse.hotspots.application.GetGistarLayerUseCase;
 import dev.citypulse.hotspots.application.GetGistarRankingUseCase;
 import dev.citypulse.hotspots.application.GetWindowsUseCase;
+import dev.citypulse.hotspots.application.GistarLayer;
 import dev.citypulse.hotspots.application.GistarRanking;
 import dev.citypulse.hotspots.domain.model.CellMonthRecord;
 import dev.citypulse.hotspots.domain.model.DataQualityReport;
@@ -39,16 +41,19 @@ public class HotspotsController {
     private final GetCellMonthsUseCase getCellMonths;
     private final GetDataQualityUseCase getDataQuality;
     private final GetGistarRankingUseCase getGistarRanking;
+    private final GetGistarLayerUseCase getGistarLayer;
     private final GetCellGistarUseCase getCellGistar;
     private final GetClustersUseCase getClusters;
     private final GetWindowsUseCase getWindows;
 
     public HotspotsController(GetCellMonthsUseCase getCellMonths, GetDataQualityUseCase getDataQuality,
-                              GetGistarRankingUseCase getGistarRanking, GetCellGistarUseCase getCellGistar,
-                              GetClustersUseCase getClusters, GetWindowsUseCase getWindows) {
+                              GetGistarRankingUseCase getGistarRanking, GetGistarLayerUseCase getGistarLayer,
+                              GetCellGistarUseCase getCellGistar, GetClustersUseCase getClusters,
+                              GetWindowsUseCase getWindows) {
         this.getCellMonths = getCellMonths;
         this.getDataQuality = getDataQuality;
         this.getGistarRanking = getGistarRanking;
+        this.getGistarLayer = getGistarLayer;
         this.getCellGistar = getCellGistar;
         this.getClusters = getClusters;
         this.getWindows = getWindows;
@@ -197,6 +202,50 @@ public class HotspotsController {
                 .toList();
         return ResponseEntity.ok(new GistarResponse(
                 r.window(), r.variable(), r.alpha(), r.totalTests(), r.provenance(), cells));
+    }
+
+    @GetMapping("/gistar/layer")
+    @Operation(summary = "Full Gi* family for a map layer",
+               description = "The complete, unranked Gi* family for a (window, variable) pair — every scored "
+                       + "cell of the window's universe (up to ~7,600 cells for the densest window), with no "
+                       + "geometry and no pagination, so a choropleth can colour the whole family rather than "
+                       + "just the top 500 that /gistar caps at. Each cell carries its z-score, raw p-value, "
+                       + "the family-wide Benjamini-Hochberg 'significant' flag (same correction and alpha as "
+                       + "/gistar) and the derived 'hotspot' (z>0 AND significant). Field names are short "
+                       + "('z', 'p') to keep the payload compact; the client rebuilds each H3 boundary from "
+                       + "the cell id. Read only from the published run and cached by run_id. "
+                       + "Example: /api/v1/hotspots/gistar/layer?window=last36m&variable=n_fatal")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "The whole family (cells may be empty)",
+            content = @Content(schema = @Schema(implementation = GistarLayerResponse.class),
+                examples = @ExampleObject(name = "last36m / n_fatal (dev-seed)", value = """
+                    {
+                      "window": "last36m", "variable": "n_fatal", "totalTests": 15,
+                      "provenance": {"runId": "b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1",
+                                     "publishedAt": "2026-12-04T09:38:45.962597Z", "dataAsOf": "2026-11-19"},
+                      "cells": [
+                        {"cellId": "892a100ded7ffff", "z": 3.6,  "p": 0.000318, "significant": true,  "hotspot": true},
+                        {"cellId": "892a100dec7ffff", "z": -0.8, "p": 0.423711, "significant": false, "hotspot": false}
+                      ]
+                    }"""))),
+        @ApiResponse(responseCode = "400", description = "Unknown window or variable (RFC 9457 ProblemDetail)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Bad Request", "status": 400,
+                 "detail": "Unknown variable: n_bogus"}""")))
+    })
+    public ResponseEntity<GistarLayerResponse> getGistarLayer(
+            @Parameter(description = "Time window code", example = "last36m")
+            @RequestParam String window,
+            @Parameter(description = "Variable code", example = "n_fatal")
+            @RequestParam String variable) {
+
+        GistarLayer layer = getGistarLayer.execute(window, variable);
+        List<GistarLayerResponse.Cell> cells = layer.cells().stream()
+                .map(c -> new GistarLayerResponse.Cell(
+                        c.cellId(), c.zScore(), c.pValue(), c.significant(), c.hotspot()))
+                .toList();
+        return ResponseEntity.ok(new GistarLayerResponse(
+                layer.window(), layer.variable(), layer.totalTests(), layer.provenance(), cells));
     }
 
     @GetMapping("/cells/{cellId}/gistar")

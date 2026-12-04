@@ -1,7 +1,7 @@
 # Shared Table Contract — Hotspots v1.2
 
 **Status:** Draft for review  
-**Version:** v1.2 (2026-12-03); v1.1 earlier the same day; v1 was 2026-12-02  
+**Version:** v1.3 (2026-12-04); v1.2 was 2026-12-03; v1.1 earlier the same day; v1 was 2026-12-02  
 **Supersedes:** hotspots-v0 (2026-12-01)  
 **Authors:** Zac (data platform), [teammate] (backend)  
 **Purpose:** Define the PostGIS tables that Spark jobs write and the Spring Boot
@@ -53,6 +53,17 @@ No schema change (still V1–V9). Choice, reason, alternative rejected.
 | G5 | **Clusters built by the `gistar` job** (no separate `cluster` job): hotspot = `z > 0` AND BH-significant (α = 0.05, family `(time_window, variable)`, exactly Decision 12); cluster = connected component of hotspot cells under H3 k = 1 adjacency. BH is used **only** to pick cluster cells; `cell_gistar.p_value` stays raw | Clusters must agree with the cells the backend calls hotspots; one publish of both tables keeps them consistent | DBSCAN on points (README): a second method whose output would not match Gi\* hotspots |
 | G6 | **One publish:** `cell_gistar` + `cluster` together; every window carries all 4 variables. A window with no cluster at all **fails the run** | Publish replaces clusters by `time_window`; an empty window would keep the previous run's clusters | Publishing anyway (stale clusters) |
 | G7 | **Lineage:** `gistar` reads only published facts; `cell_month_fact` and `month_completeness` must come from one `collisions` run, whose `snapshot_id` the gistar run records. The input `run_id` is printed in the job log | Contract `snapshot_id` note for derived jobs; no column holds an input run id (V10 proposal in WEEK5-GUIDE) | Adding a column (needs a migration) |
+
+## Changelog v1.2 → v1.3
+
+Adds one table; existing tables and `V1–V9` are unchanged. Choice, reason, alternative rejected.
+
+| # | Change | Why | Rejected |
+|---|--------|-----|----------|
+| C1 | **New table `hotspots.crash_point`** (migration **`V10__crash_point.sql`**): one row per **LOCATED** crash that maps to a cell in `ref.h3_cell`, with its point geometry, date/time, severity label, victim breakdown, streets, first contributing factor and first vehicle type. Written by the `collisions` job | The map must show *where* crashes happened inside a clicked cell and a readable per-crash popup; the aggregate facts (`cell_month_fact`) cannot answer that | Serving individual points from a derived GeoJSON blob (not queryable by date/severity) |
+| C2 | **Published in the SAME `ops.publish()` as the four facts**, located crashes only. `ops.publish` gains a `crash_point` branch that replaces **whole months** (by `date_trunc('month', crash_date)`), exactly like `cell_month_fact` | One run, one atomic swap: a cell's points and its monthly counts can never disagree. The invariant `count(crash_point) per (cell, month) = n_fatal + n_injury + n_no_injury` holds by construction and is tested | A separate `crash_point` job (second run_id, could drift from the facts) |
+| C3 | **Unlocated crashes have no point** (same rule as `cell_month_fact`: a crash whose cell is missing from the grid is unlocated, never a dangling point). The API documents this limit | A point needs a real coordinate inside an existing cell | Emitting `(0,0)` / NULL-geom rows |
+| C4 | **`severity` is a single label** `fatal` / `injury` / `no_injury` (mutually exclusive, same rule as the `n_fatal`/`n_injury`/`n_no_injury` classes); `n_cyclist_hurt` is **not** a severity — the cyclist/ped/moto injured counts live in their own columns for the popup | The map colours points by one severity; keeping the class rule identical to `cell_month_fact` is what makes C2's invariant exact | A fourth `cyclist` severity (would double-count) |
 
 ---
 
@@ -247,7 +258,7 @@ Which run is live for each published table.
 | `run_id`       | `UUID NOT NULL`        | FK → `ops.pipeline_run`            |
 | `published_at` | `TIMESTAMPTZ NOT NULL` | Commit time of the publish         |
 
-**Constraint:** `CHECK (table_name IN ('ref.nta','ref.h3_cell','hotspots.cell_month_fact','hotspots.unlocated_month','hotspots.month_completeness','hotspots.cell_gistar','hotspots.cluster','hotspots.street_month_fact'))`  
+**Constraint:** `CHECK (table_name IN ('ref.nta','ref.h3_cell','hotspots.cell_month_fact','hotspots.unlocated_month','hotspots.month_completeness','hotspots.cell_gistar','hotspots.cluster','hotspots.street_month_fact','hotspots.crash_point'))` (`crash_point` added in v1.3, V10)  
 **Writer:** `ops.publish()` only  
 **Reader:** Backend (show "data as of", cache keys, invalidate on change)
 
@@ -445,6 +456,52 @@ Crash counts aggregated by street-level location and month.
   clean-normalized ones (source contract: whitespace collapsed, upper-cased,
   CROSS/OFF swap undone).
 
+### `hotspots.crash_point` (v1.3)
+
+Individual **located** crashes, one row per crash, placed inside the H3 cell
+that contains it. Powers the per-cell "where did crashes happen" map layer and
+the crash popup.
+
+| Column           | Type                      | Notes                                               |
+| ---------------- | ------------------------- | --------------------------------------------------- |
+| `collision_id`   | `BIGINT NOT NULL`         | NYC `COLLISION_ID`; unique per crash (clean dedups) |
+| `cell_id`        | `TEXT NOT NULL`           | FK → `ref.h3_cell`. The cell containing the point   |
+| `crash_date`     | `DATE NOT NULL`           | Local (America/New_York) date of the crash          |
+| `crash_time`     | `TIME`                    | Local time of day, null if the source had none      |
+| `geom`           | `GEOMETRY(Point, 4326) NOT NULL` | The crash coordinate                         |
+| `severity`       | `TEXT NOT NULL`           | `fatal` / `injury` / `no_injury` (mutually exclusive, same rule as the `cell_month_fact` classes) |
+| `n_killed`       | `INTEGER NOT NULL`        | Persons killed                                      |
+| `n_injured`      | `INTEGER NOT NULL`        | Persons injured                                     |
+| `n_ped_injured`  | `INTEGER NOT NULL`        | Pedestrians injured                                 |
+| `n_cyc_injured`  | `INTEGER NOT NULL`        | Cyclists injured                                    |
+| `n_moto_injured` | `INTEGER NOT NULL`        | Motorists injured                                   |
+| `on_street`      | `TEXT`                    | Normalized on-street name (clean rules)             |
+| `cross_street`   | `TEXT`                    | Normalized cross-street name                        |
+| `factor_1`       | `TEXT`                    | First contributing factor (`contributing_factor_vehicle_1`) |
+| `vehicle_type_1` | `TEXT`                    | First vehicle type (`vehicle_type_code_1`)          |
+| `run_id`         | `UUID NOT NULL`           | FK → `ops.pipeline_run`                             |
+
+**PK:** `(collision_id)`
+**Constraints:** `CHECK (severity IN ('fatal','injury','no_injury'))`; every `n_* >= 0`
+**Indexes:** B-tree on `(cell_id, crash_date DESC)` (per-cell newest-first history); GiST on `geom`
+**Writer:** Spark (`collisions` job, v1.3)
+**Reader:** Backend (per-cell crash list + summary; map points)
+
+**Derivation (`collisions-facts-v1`):** every valid crash with
+`location_status = 'LOCATED'` whose H3 cell exists in `ref.h3_cell`
+(unlocated and off-grid crashes have no point, exactly as for
+`cell_month_fact`). `severity = 'fatal'` if `persons_killed > 0`, else
+`'injury'` if `persons_injured > 0`, else `'no_injury'`. `geom =
+ST_SetSRID(ST_Point(longitude, latitude), 4326)`. Streets are the
+clean-normalized names. **Invariant:** for every `(cell_id, month)`,
+`count(crash_point) = cell_month_fact.(n_fatal + n_injury + n_no_injury)` —
+published together in one `ops.publish`, so the two can never disagree.
+
+**Publish rule (v1.3):** `ops.publish` replaces `crash_point` by **whole
+month** (`date_trunc('month', crash_date)`), the same key strategy as
+`cell_month_fact`; the `collisions` job publishes it in the same call as the
+four facts.
+
 ---
 
 ## Schema: `staging` (Spark landing area)
@@ -452,7 +509,7 @@ Crash counts aggregated by street-level location and month.
 One table per published table: `staging.nta`, `staging.h3_cell`,
 `staging.cell_month_fact`, `staging.unlocated_month`,
 `staging.month_completeness`, `staging.cell_gistar`, `staging.cluster`,
-`staging.street_month_fact`.
+`staging.street_month_fact`, `staging.crash_point`.
 
 - **Same columns and types** as the target, including `run_id`.
 - **`UNLOGGED`**, no PK, no FKs, no CHECKs. Validation happens in
@@ -496,6 +553,7 @@ job that writes four tables publishes them together and the run becomes
    | Target | Replace strategy |
    |--------|------------------|
    | `cell_month_fact`, `street_month_fact`, `unlocated_month`, `month_completeness` | `DELETE` target rows whose `month` is in the staging months of this run, then `INSERT` |
+   | `crash_point` (v1.3) | `DELETE` target rows whose `date_trunc('month', crash_date)` is in the staging months of this run, then `INSERT` |
    | `cell_gistar`, `cluster` | `DELETE` target rows whose `time_window` is in the staging windows of this run, then `INSERT` |
    | `ref.nta`, `ref.h3_cell` | `INSERT ... ON CONFLICT (pk) DO UPDATE` (upsert; never delete, because facts reference these rows) |
 
@@ -562,6 +620,7 @@ partial publish. Spark then marks the run `FAILED`.
 | `V7__publish_fn.sql` | `ops.publish()` |
 | `V8__grants.sql` | Grants per the Roles table, plus `ALTER DEFAULT PRIVILEGES` so future tables follow them |
 | `V9__publish_revoke_and_cluster_variable.sql` | `REVOKE EXECUTE ON ops.publish FROM PUBLIC` + re-grant to writer; `cluster.variable` + new PK; `ops.publish` re-created to copy `variable`. Refuses to run if either cluster table has rows. DBs that applied the removed `V8__grid_seed_publish_grant.sql`: see `docs/MIGRATION-FIX.md` |
+| `V10__crash_point.sql` (v1.3) | `hotspots.crash_point` + `staging.crash_point` + indexes; adds `'hotspots.crash_point'` to the `published_run` CHECK; grants like other hotspots/staging tables; `ops.publish` re-created (V7/V9 untouched) to publish `crash_point` with whole-month replace |
 
 ---
 

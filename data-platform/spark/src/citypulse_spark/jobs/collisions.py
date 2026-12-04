@@ -1,9 +1,10 @@
 """Clean collisions → hotspots facts (silver → gold) for UC1.
 
 Reads <lake>/clean/collisions/snapshot=<snapshot_id>/ (week 2) and ref.h3_cell
-(JDBC, read only), then builds the four tables of contract hotspots-v1.1:
-cell_month_fact, unlocated_month, month_completeness, street_month_fact.
-Writes them to staging and publishes all four in ONE ops.publish call.
+(JDBC, read only), then builds the five tables of contract hotspots-v1.3:
+cell_month_fact, unlocated_month, month_completeness, street_month_fact and
+crash_point (one row per LOCATED crash, contract v1.3). Writes them to staging
+and publishes all five in ONE ops.publish call.
 
 Every month in the snapshot is emitted whole: ops.publish replaces whole months.
 Raw counts only: no weights, no ranking (contract Rule 3).
@@ -35,7 +36,12 @@ PUBLISH = (
     "hotspots.unlocated_month",
     "hotspots.month_completeness",
     "hotspots.street_month_fact",
+    "hotspots.crash_point",
 )
+# Per-crash victim breakdown kept on crash_point (contract v1.3).
+CRASH_POINT = ["collision_id", "cell_id", "crash_date", "crash_time", "geom", "severity",
+               "n_killed", "n_injured", "n_ped_injured", "n_cyc_injured", "n_moto_injured",
+               "on_street", "cross_street", "factor_1", "vehicle_type_1"]
 # Staging column order per table (run_id appended at write time).
 COLUMNS = {
     "cell_month_fact": ["cell_id", "month", *CLASSES],
@@ -43,11 +49,14 @@ COLUMNS = {
     "month_completeness": ["month", "n_crashes", "baseline_median", "status"],
     "street_month_fact": ["location_key", "month", "location_type", "borough",
                           "on_street_name", "cross_street_name", *CLASSES],
+    "crash_point": CRASH_POINT,
 }
 
 
 def prepare(clean: DataFrame, grid: DataFrame) -> DataFrame:
-    """One row per crash: month, borough, cell_id (NULL = unlocated), 0/1 class flags."""
+    """One row per crash: month, borough, cell_id (NULL = unlocated), 0/1 class flags,
+    plus the per-crash attributes crash_point needs (id, date/time, point, victim
+    breakdown, severity label, factor, vehicle)."""
     killed = F.col("persons_killed") > 0
     injured = F.col("persons_injured") > 0
     h3 = F.expr("lower(hex(ST_H3CellIDs(ST_Point(longitude, latitude), 9, false)[0]))")
@@ -68,6 +77,39 @@ def prepare(clean: DataFrame, grid: DataFrame) -> DataFrame:
             .cast("int").alias("n_cyclist_hurt"),
             "on_street_name",
             "cross_street_name",
+            # ── crash_point attributes (located crashes only; see crash_point()) ──
+            F.col("collision_id").cast("long").alias("collision_id"),
+            F.col("crash_datetime").cast("date").alias("crash_date"),
+            F.date_format("crash_datetime", "HH:mm:ss").alias("crash_time"),
+            F.col("longitude"), F.col("latitude"),
+            F.when(killed, "fatal").when(injured, "injury")
+            .otherwise("no_injury").alias("severity"),
+            F.coalesce(F.col("persons_killed"), F.lit(0)).cast("int").alias("n_killed"),
+            F.coalesce(F.col("persons_injured"), F.lit(0)).cast("int").alias("n_injured"),
+            F.coalesce(F.col("pedestrians_injured"), F.lit(0)).cast("int").alias("n_ped_injured"),
+            F.coalesce(F.col("cyclist_injured"), F.lit(0)).cast("int").alias("n_cyc_injured"),
+            F.coalesce(F.col("motorist_injured"), F.lit(0)).cast("int").alias("n_moto_injured"),
+            F.col("contributing_factor_vehicle_1").alias("factor_1"),
+            F.col("vehicle_type_code_1").alias("vehicle_type_1"),
+        )
+    )
+
+
+def crash_point(crashes: DataFrame) -> DataFrame:
+    """One row per LOCATED crash (cell_id not NULL). geom = hex EWKB of the point
+    (stringtype=unspecified lets Postgres cast it to geometry). Per cell/month the
+    row count equals the cell_month_fact class totals (each crash is one severity)."""
+    geom = F.expr(
+        "hex(ST_AsEWKB(ST_SetSRID(ST_Point(longitude, latitude), 4326)))"
+    ).alias("geom")
+    return (
+        crashes.filter(F.col("cell_id").isNotNull())
+        .select(
+            "collision_id", "cell_id", "crash_date", "crash_time", geom, "severity",
+            "n_killed", "n_injured", "n_ped_injured", "n_cyc_injured", "n_moto_injured",
+            F.col("on_street_name").alias("on_street"),
+            F.col("cross_street_name").alias("cross_street"),
+            "factor_1", "vehicle_type_1",
         )
     )
 
@@ -132,6 +174,7 @@ def build_facts(crashes: DataFrame) -> dict[str, DataFrame]:
         ),
         "month_completeness": month_completeness(crashes),
         "street_month_fact": street_month_fact(crashes),
+        "crash_point": crash_point(crashes),
     }
 
 

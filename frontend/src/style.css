@@ -1,0 +1,361 @@
+:root {
+  --bg: #0f172a;
+  --panel-bg: #ffffff;
+  --border: #e2e8f0;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --accent: #6d28d9;
+  --hot: #d73027;
+  --ok: #16a34a;
+  --warn: #d97706;
+  --stale: #dc2626;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+}
+
+/* ---- Top bar ---------------------------------------------------------- */
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  background: var(--bg);
+  color: #f8fafc;
+  flex-wrap: wrap;
+}
+.brand {
+  font-size: 18px;
+  margin: 0;
+  font-weight: 700;
+}
+.subtitle {
+  font-size: 13px;
+  color: #cbd5e1;
+}
+#controls {
+  display: flex;
+  gap: 12px;
+}
+.control {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+.control select {
+  margin-top: 2px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 13px;
+}
+
+/* ---- Provenance bar --------------------------------------------------- */
+#provenance {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-left: auto;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.prov-item {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.prov-key {
+  color: #94a3b8;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+.prov-val {
+  color: #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+.prov-muted {
+  color: #94a3b8;
+}
+.nature-badge {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.nature-badge.observed {
+  background: #0369a1;
+  color: #fff;
+}
+.nature-badge.calculated {
+  background: #7c3aed;
+  color: #fff;
+}
+.age-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.age-badge.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+.age-badge.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+.age-badge.stale {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.age-badge.unknown {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+/* ---- Main layout ------------------------------------------------------ */
+#main {
+  flex: 1;
+  display: flex;
+  position: relative;
+  min-height: 0;
+}
+#sidebar {
+  width: 280px;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 12px;
+  background: #f8fafc;
+}
+#map {
+  flex: 1;
+  min-width: 0;
+}
+#panel {
+  width: 320px;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 0 14px 20px;
+  background: var(--panel-bg);
+}
+#panel.hidden,
+#toast.hidden {
+  display: none;
+}
+
+/* ---- Ranking ---------------------------------------------------------- */
+#ranking h2 {
+  font-size: 15px;
+  margin: 4px 0 8px;
+}
+.rank-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 12px;
+}
+.error-text {
+  color: var(--stale);
+  font-size: 13px;
+}
+.rank-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rank-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto auto;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.rank-row:hover {
+  background: #eef2ff;
+}
+.rank-row.is-hotspot {
+  border-left: 3px solid var(--hot);
+}
+.rank-num {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.rank-cell {
+  font-family: ui-monospace, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-z {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.rank-sig.yes {
+  color: var(--hot);
+}
+.rank-sig.no {
+  color: var(--muted);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.pager button {
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- Side panel ------------------------------------------------------- */
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: var(--panel-bg);
+  padding: 12px 0 6px;
+}
+.panel-header h2 {
+  font-size: 15px;
+  margin: 0;
+}
+.panel-close {
+  border: none;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--muted);
+}
+.cell-id {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  word-break: break-all;
+  margin: 2px 0;
+}
+.stats,
+.no-data {
+  margin: 10px 0;
+}
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.stat-key {
+  color: var(--muted);
+}
+.stat-val {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.tag {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.tag.hot {
+  background: #fee2e2;
+  color: var(--hot);
+}
+.tag.cold {
+  background: #e5e7eb;
+  color: var(--muted);
+}
+.no-data {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 6px;
+  padding: 10px;
+}
+#panel h3 {
+  font-size: 13px;
+  margin: 16px 0 6px;
+}
+
+/* ---- Chart ------------------------------------------------------------ */
+.monthly-chart {
+  width: 100%;
+  height: auto;
+}
+.chart-bar {
+  fill: #6d28d9;
+}
+.chart-bar:hover {
+  fill: #4c1d95;
+}
+.chart-axis {
+  fill: var(--muted);
+  font-size: 8px;
+}
+.chart-empty {
+  fill: var(--muted);
+  font-size: 10px;
+}
+
+/* ---- Toast + busy ----------------------------------------------------- */
+#toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  z-index: 10;
+}
+#toast.error {
+  background: #b91c1c;
+}
+#toast.info {
+  background: #334155;
+}
+#app.busy #map {
+  opacity: 0.75;
+}

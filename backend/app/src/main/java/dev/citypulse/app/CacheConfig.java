@@ -18,6 +18,6 @@ class CacheConfig {
 
     @Bean
     CacheManager cacheManager() {
-        return new ConcurrentMapCacheManager("gistarFamily", "clusterList");
+        return new ConcurrentMapCacheManager("gistarFamily", "clusterList", "cellCrashes");
     }
 }

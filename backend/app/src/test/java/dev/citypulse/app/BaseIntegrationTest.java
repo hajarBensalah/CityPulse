@@ -3,6 +3,8 @@ package dev.citypulse.app;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -54,6 +56,9 @@ abstract class BaseIntegrationTest {
     @Autowired
     protected DataSource dataSource;
 
+    @Autowired
+    protected CacheManager cacheManager;
+
     @BeforeAll
     static void createLoginRoles(@Autowired DataSource ds) throws SQLException {
         try (Connection c = ds.getConnection()) {
@@ -76,6 +81,14 @@ abstract class BaseIntegrationTest {
     @AfterEach
     void cleanUp() {
         loadFixture("fixtures/cleanup.sql");
+        // Caches are keyed by published run_id, but fixtures reuse run_ids across
+        // tests — clear so one test's published data can't leak into the next.
+        for (String name : cacheManager.getCacheNames()) {
+            Cache cache = cacheManager.getCache(name);
+            if (cache != null) {
+                cache.clear();
+            }
+        }
     }
 
     protected String baseUrl() {

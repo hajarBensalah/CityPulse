@@ -1,29 +1,33 @@
 /**
- * Turn a Gi* ranking (cells with no geometry) into a GeoJSON FeatureCollection
+ * Turn the Gi* layer (cells with no geometry) into a GeoJSON FeatureCollection
  * of H3 cell polygons, and map z-scores to colours.
  *
- * The `/hotspots/gistar` endpoint returns only `cellId` + stats, no geometry,
- * and is capped at 500 cells. But the ids are standard H3 res-9 indexes, so we
- * reconstruct each cell's boundary client-side with h3-js — no per-cell geo
- * call. See frontend/DECISIONS.md and frontend/API-GAPS.md.
+ * The `/hotspots/gistar/layer` endpoint returns the whole family (~7,600 cells)
+ * as `cellId` + stats, no geometry. The ids are standard H3 res-9 indexes, so
+ * we reconstruct each cell's boundary client-side with h3-js — no per-cell geo
+ * call. (`/hotspots/gistar` stays the source for the ranking list only; it caps
+ * at 500 and the map must show the whole family.) See frontend/DECISIONS.md.
  */
 import { cellToBoundary } from 'h3-js';
-import type { GistarCell } from '../api/types';
+import type { GistarCell, GistarLayerCell } from '../api/types';
 
 export interface HotspotFeatureProps {
   cellId: string;
   zScore: number;
   pValue: number;
   significant: boolean;
-  /** Team rule: a hotspot is a significant cell with a positive z-score. */
+  /** Backend rule: a hotspot is a significant cell with a positive z-score. */
   hotspot: boolean;
-  rank: number;
 }
 
 export type HotspotFeature = GeoJSON.Feature<GeoJSON.Polygon, HotspotFeatureProps>;
 export type HotspotCollection = GeoJSON.FeatureCollection<GeoJSON.Polygon, HotspotFeatureProps>;
 
-/** A hotspot = Benjamini-Hochberg-significant AND a positive (high) z-score. */
+/**
+ * A hotspot = Benjamini-Hochberg-significant AND a positive (high) z-score.
+ * Used by the ranking list, which reads the `/gistar` shape (`zScore`). The map
+ * layer carries the backend's own `hotspot` flag, so it does not recompute this.
+ */
 export function isHotspot(cell: Pick<GistarCell, 'significant' | 'zScore'>): boolean {
   return cell.significant && cell.zScore > 0;
 }
@@ -37,22 +41,23 @@ export function cellPolygon(cellId: string): GeoJSON.Polygon {
   return { type: 'Polygon', coordinates: [ring] };
 }
 
-export function toFeature(cell: GistarCell): HotspotFeature {
+/** One layer cell → a polygon feature; the `cellId` doubles as the feature id. */
+export function toFeature(cell: GistarLayerCell): HotspotFeature {
   return {
     type: 'Feature',
+    id: cell.cellId,
     geometry: cellPolygon(cell.cellId),
     properties: {
       cellId: cell.cellId,
-      zScore: cell.zScore,
-      pValue: cell.pValue,
+      zScore: cell.z,
+      pValue: cell.p,
       significant: cell.significant,
-      hotspot: isHotspot(cell),
-      rank: cell.rank,
+      hotspot: cell.hotspot,
     },
   };
 }
 
-export function toFeatureCollection(cells: readonly GistarCell[]): HotspotCollection {
+export function toFeatureCollection(cells: readonly GistarLayerCell[]): HotspotCollection {
   return { type: 'FeatureCollection', features: cells.map(toFeature) };
 }
 

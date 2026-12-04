@@ -48,6 +48,30 @@ export interface GistarResponse {
   cells: GistarCell[];
 }
 
+// ---- GET /api/v1/hotspots/gistar/layer ---------------------------------
+
+/**
+ * One cell of the full Gi* family, compact (short field names) because the
+ * array can hold ~7,600 entries. `hotspot` is the backend's own derived flag
+ * (z > 0 AND Benjamini-Hochberg significant); no geometry (the client rebuilds
+ * the H3 boundary from `cellId`) and no `rank` (the layer is unranked).
+ */
+export interface GistarLayerCell {
+  cellId: string;
+  z: number;
+  p: number;
+  significant: boolean;
+  hotspot: boolean;
+}
+
+export interface GistarLayerResponse {
+  window: TimeWindowCode;
+  variable: VariableCode;
+  totalTests: number;
+  provenance: Provenance | null;
+  cells: GistarLayerCell[];
+}
+
 // ---- GET /api/v1/hotspots/cells/{cellId}/gistar ------------------------
 
 export interface CellGistarResponse {

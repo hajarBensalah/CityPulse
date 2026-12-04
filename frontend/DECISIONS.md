@@ -70,6 +70,47 @@ Choices made autonomously per the working agreement. Branch
 15. **Same-origin via the Vite dev proxy** (`/api` → `:8083`), so no CORS
     change is needed on the backend (which we must not touch).
 
+## Full-family map layer (Week 5 — branch `feature/map-full-gistar`)
+
+18. **The choropleth is sourced from `/hotspots/gistar/layer`, not `/gistar`.**
+    `/gistar` caps at 500 cells (it ranks), but a family has ~7,600, so the map
+    only ever showed the top 500. The new backend endpoint returns the whole
+    family, compact (`{cellId, z, p, significant, hotspot}`, no geometry). The
+    map now loads that; `/gistar` is kept **only** to feed the ranking list
+    (ranked + capped), so the sidebar and the map answer different questions
+    from the two endpoints. Both share the backend's `run_id` cache, so it is
+    two cheap reads per selection. Supersedes decision 5's "we colour the ranked
+    cells" caveat — we now colour the full family. H3 boundaries are still
+    rebuilt client-side with `h3-js` (decision 5 otherwise stands).
+19. **`hotspot` comes from the backend, not recomputed.** The layer carries the
+    backend's own `hotspot` flag (z>0 ∧ BH-significant); `toFeature` copies it
+    through. `isHotspot()` stays only for the ranking list, which reads the
+    `/gistar` shape (`zScore`). Same rule, single source of truth per endpoint.
+20. **One GeoJSON source + feature-state for hover/selection, keyed by
+    `cellId` via `promoteId`.** At ~7,600 cells we never diff features or swap
+    layers to show hover/selection: `setFeatureState` toggles `hover`/`selected`
+    and the paint expressions react. `promoteId: 'cellId'` means the selection
+    survives a window/variable data swap (re-applied in `setHotspots` if the
+    cell is still in the new family; a stale selection is dropped).
+21. **Colour: the existing diverging z ramp, centred on ~0** (cool z<0 → warm
+    z>0, decision 5's `Z_COLOR_STOPS`). Emphasis is by **opacity + outline**, not
+    hue: non-hotspot cells are faded (`fill-opacity` 0.3), hotspot cells are
+    opaque (0.8) with a bold dark outline; the hovered/selected cell is brought
+    fully forward with a sky-blue highlight line. A bottom-left **legend**
+    (`ui/legend.ts`, built from `Z_COLOR_STOPS`) explains the ramp and the
+    hotspot / faded / cluster encodings.
+22. **Hover tooltips** (MapLibre `Popup`, no close button): cells show z, p and
+    hotspot yes/no; clusters show cell count and variable. Clusters stay a dashed
+    outline drawn above the cells (decision 6), now also hover-highlightable.
+23. **Loading state without flicker.** A pill spinner (`#map-loading`) shows
+    while a selection loads; the previous layer stays on the map (dimmed via
+    `#app.busy`) and is replaced in a single `setData` once all three reads
+    resolve, so switching window/variable never blanks the map. The existing
+    `loadToken` guard already drops stale responses.
+24. **Relies on backend gzip.** The full-family body is ~836 kB uncompressed;
+    the backend now gzips it (~26 kB). No client change needed (the browser
+    sends `Accept-Encoding` automatically); the dev proxy passes it through.
+
 ## Not done / deferred
 
 16. **No `docker-compose` frontend service.** The backend is not in

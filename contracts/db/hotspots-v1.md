@@ -1,7 +1,7 @@
-# Shared Table Contract — Hotspots v1.1
+# Shared Table Contract — Hotspots v1.2
 
 **Status:** Draft for review  
-**Version:** v1.1 (2026-12-03); v1 was 2026-12-02  
+**Version:** v1.2 (2026-12-03); v1.1 earlier the same day; v1 was 2026-12-02  
 **Supersedes:** hotspots-v0 (2026-12-01)  
 **Authors:** Zac (data platform), [teammate] (backend)  
 **Purpose:** Define the PostGIS tables that Spark jobs write and the Spring Boot
@@ -40,6 +40,20 @@ backend reads for Use Case 1 (accident hotspot mapping).
 | W4b | **Runs without publish end `SUCCESS`** (set by `pipeline_run`); publishing runs unchanged. Stuck runs closed `FAILED` by `infra/postgres/oneoff/2026-12-03_fail_stuck_runs.sql` | `clean` runs stayed `RUNNING` forever |
 | W4 | **Derivation rules of the `collisions` job** written down: `month_completeness` for months before 2023, `street_month_fact` location type, `location_key` bytes, excluded rows (see each table) | Week 4 implementation; nothing was left implicit |
 
+## Changelog v1.1 → v1.2
+
+No schema change (still V1–V9). Choice, reason, alternative rejected.
+
+| # | Change | Why | Rejected |
+|---|--------|-----|----------|
+| G1 | **Gi\* universe (Proposal P1 applied).** Per window: cells of `ref.h3_cell` with a `nta_code` **or** ≥ 1 crash in the window. Rule 8 now: `cell_gistar` is dense over the universe of each window, not the whole grid. Cells outside it have **no row** | 17,652 of 25,066 grid cells are water/outside NYC: zero-valued tests that can never be hotspots, inflate the BH family and dilute x̄ | Whole grid (old Rule 8) |
+| G2 | **Window definitions** (were nowhere): `2023`…`2026` = calendar months Jan–Dec of that year; `last36m` = the 36 months ending at the latest `COMPLETE` month of `hotspots.month_completeness` (inclusive) | The backend must label maps with the same dates; a partly loaded current month must never enter a window | Ending at `max(month)` of `cell_month_fact` (would include a partial month) |
+| G3 | **Gi\* method `gistar-v1`:** binary weights, H3 k-ring k = 1 **including the cell itself**, restricted to the window's universe; Ord & Getis (1995) z; `p_value` = raw **two-sided** normal p, `erfc(|z|/√2)` | Team decision; k = 1 is the smallest symmetric neighbourhood on H3 | README's k = 2 (~350 m): over-smooths at res 9 |
+| G4 | **Degenerate cases:** a cell whose only universe neighbour is itself keeps `W = 1` (z = standardized value). A family with zero variance (all values equal) gets `z = 0`, `p = 1` for every cell | Gi\* is undefined (0/0); "no evidence" is the safe value and satisfies `NOT NULL`/`CHECK` | NULL (violates `NOT NULL`); dropping rows (breaks density) |
+| G5 | **Clusters built by the `gistar` job** (no separate `cluster` job): hotspot = `z > 0` AND BH-significant (α = 0.05, family `(time_window, variable)`, exactly Decision 12); cluster = connected component of hotspot cells under H3 k = 1 adjacency. BH is used **only** to pick cluster cells; `cell_gistar.p_value` stays raw | Clusters must agree with the cells the backend calls hotspots; one publish of both tables keeps them consistent | DBSCAN on points (README): a second method whose output would not match Gi\* hotspots |
+| G6 | **One publish:** `cell_gistar` + `cluster` together; every window carries all 4 variables. A window with no cluster at all **fails the run** | Publish replaces clusters by `time_window`; an empty window would keep the previous run's clusters | Publishing anyway (stale clusters) |
+| G7 | **Lineage:** `gistar` reads only published facts; `cell_month_fact` and `month_completeness` must come from one `collisions` run, whose `snapshot_id` the gistar run records. The input `run_id` is printed in the job log | Contract `snapshot_id` note for derived jobs; no column holds an input run id (V10 proposal in WEEK5-GUIDE) | Adding a column (needs a migration) |
+
 ---
 
 ## Conventions
@@ -53,8 +67,9 @@ backend reads for Use Case 1 (accident hotspot mapping).
   raw statistical outputs. Severity scoring, ranking, trend labels and
   p-value correction are the backend's responsibility.
 - **Windows are named strings** in a column called `time_window`. Valid
-  values: `last36m`, `2023`, `2024`, `2025`, `2026`. The backend knows the date
-  range each name covers. Adding a window (e.g. `2027`) is a contract change
+  values: `last36m`, `2023`, `2024`, `2025`, `2026`. Date ranges (v1.2):
+  a year = its 12 calendar months; `last36m` = the 36 months ending at the
+  latest `COMPLETE` month of `hotspots.month_completeness`, inclusive. Adding a window (e.g. `2027`) is a contract change
   and a migration (the CHECK list is closed).
 - **H3 cell IDs are stored as lowercase `TEXT`.** Sedona's
   `ST_H3CellIDs(geom, 9, false)` returns `Array<Long>`. Spark converts with
@@ -329,12 +344,23 @@ Getis-Ord Gi* z-scores for hotspot detection.
 **PK:** `(cell_id, time_window, variable)`  
 **Constraints:** `CHECK (p_value BETWEEN 0 AND 1)`; `time_window IN (...)`; `CHECK (variable IN ('n_fatal','n_injury','n_no_injury','n_cyclist_hurt'))`  
 **Indexes:** B-tree on `(time_window, variable)`  
-**Writer:** Spark (future `gistar` job; densifies zeros per the sparse rule)  
+**Writer:** Spark (`gistar` job; densifies zeros per the sparse rule)  
 **Reader:** Backend (hotspot classification, map coloring)
 
-**Note:** this table is **dense**: one row per grid cell × window × variable
-(cells with zero crashes included), because the backend's correction needs
-the full number of tests. p-values are raw; correction is a backend rule.
+**Note:** this table is **dense over the window's universe** (v1.2): one row
+per universe cell × window × variable, cells with zero crashes included,
+because the backend's correction needs the full number of tests. The universe
+of a window = cells with a `nta_code` **or** ≥ 1 crash in that window; a cell
+outside it has **no row** (the API answers "no data", not an error). The BH
+family size `m` of `(time_window, variable)` = row count of that family.
+p-values are raw, two-sided; correction is a backend rule.
+
+**Derivation (`gistar-v1`, v1.2):** values = window sums of
+`cell_month_fact.<variable>` (0 when absent). Binary weights `w_ij = 1` when
+`j` is in the H3 k = 1 ring of `i`, **`i` itself included**, and `j` is in the
+universe. `z = (Σ_j w_ij x_j − x̄ W_i) / (S √((n W_i − W_i²)/(n − 1)))`, `x̄`, `S`
+(population SD) over the family's `n` cells, `W_i = Σ_j w_ij`.
+`p_value = erfc(|z|/√2)`. Zero variance or `W_i = n` → `z = 0`, `p = 1`.
 
 **Coverage (v1.1):** the `gistar` job produces all **5 windows × 4 variables**
 (`last36m`, `2023`, `2024`, `2025`, `2026` × `n_fatal`, `n_injury`,
@@ -356,8 +382,18 @@ Contiguous clusters of significant hotspot cells.
 **PK:** `(cluster_id, time_window, variable)`  
 **Constraints:** `CHECK (n_cells > 0)`; `time_window IN (...)`; `CHECK (variable IN ('n_fatal','n_injury','n_no_injury','n_cyclist_hurt'))`  
 **Indexes:** GiST on `geom`  
-**Writer:** Spark (future `cluster` job)  
+**Writer:** Spark (`gistar` job, v1.2; no separate `cluster` job)  
 **Reader:** Backend (cluster display, ranking)
+
+**Derivation (`gistar-v1`, v1.2):** hotspot cell = `z_score > 0` and
+Benjamini–Hochberg significant at α = 0.05 within `(time_window, variable)`
+(sort the family's raw p ascending, rank `k = 1..m`; largest `k` with
+`p_(k) <= (k / m) * 0.05`; every `p <= p_(k)` is significant). A cluster is a
+connected component of hotspot cells of one `(time_window, variable)` under H3
+k = 1 adjacency (a single isolated hotspot is a 1-cell cluster). `geom` =
+`ST_Multi` of the union of the cells' H3 boundaries (normalized), `n_cells` =
+its cell count. Clusters of one family never share a cell; every window has
+≥ 1 cluster or the run fails.
 
 **`cluster_id` format:** lowercase hex of
 `sha256('<time_window>|<variable>|<cell_ids>')`, first 16 characters, where
@@ -504,7 +540,9 @@ partial publish. Spark then marks the run `FAILED`.
    month (`2026-01-01`, not `2026-01`), enforced by CHECK.
 
 8. **Sparse vs dense.** `cell_month_fact` and `street_month_fact` are sparse
-   (no zero rows). `cell_gistar` is dense over `ref.h3_cell`.
+   (no zero rows). `cell_gistar` is dense over the **universe of each window**
+   (cells with a `nta_code` or ≥ 1 crash in the window), not the whole grid
+   (v1.2). A cell outside the universe has no row: "no data", not an error.
 
 9. **Grid lineage.** A fact row's grid is `pipeline_run.grid_version` of its
    `run_id`. A new `grid_version` requires re-running every downstream job.
@@ -564,6 +602,8 @@ partial publish. Spark then marks the run `FAILED`.
 13. **Severity weights (v1.1).** None in v1. Neither Spark nor the backend
     applies outcome weights; adding them is a contract change.
 14. **Gi* coverage (v1.1).** All 5 windows × 4 variables (see `cell_gistar`).
+16. **Gi\* universe and method (v1.2).** Proposal P1 applied; method
+    `gistar-v1` (changelog G1–G7). Clusters come from the `gistar` job.
 15. **Cluster publish (v1.1).** All variables of a `time_window` in one
     `ops.publish()` call; `staging.cluster.variable` stays unconstrained `TEXT`.
 
@@ -592,18 +632,18 @@ partial publish. Spark then marks the run `FAILED`.
 
 ---
 
-## Proposals (not yet applied)
+## Proposals
 
-### P1. Gi* universe
+### P1. Gi* universe — **applied in v1.2** (G1)
 
 **Proposal:** the Gi* universe (the cells `hotspots.cell_gistar` is dense over,
 and so the BH test family size) = cells of `ref.h3_cell` that have a
 `nta_code` **or** at least one crash in the window.
 
-**Today (v1.1):** `cell_gistar` is dense over all of `ref.h3_cell` (Rule 8),
+**Before v1.2:** `cell_gistar` was dense over all of `ref.h3_cell` (Rule 8),
 including open-water cells that can never have a crash. Those cells add
 zero-valued tests and inflate the BH family.
 
-**Needs before applying:** backend agreement (BH family size changes), an
-update to Rule 8 and the `cell_gistar` note, and the `gistar` job built
-against it.
+**Applied:** Rule 8 and the `cell_gistar` note updated; the `gistar` job
+builds against it. Backend: the BH family size `m` is now the row count of
+the family in `cell_gistar` (unchanged code if it already counts rows).

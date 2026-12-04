@@ -41,3 +41,10 @@ springdoc:
 citypulse:
   freshness:
     stale-threshold-days: ${FRESHNESS_STALE_DAYS:14}
+  hotspots:
+    alpha: ${HOTSPOTS_ALPHA:0.05}
+    # Hard cap on the Gi* ranking page size; a larger ?limit is a 400.
+    max-page-size: ${HOTSPOTS_MAX_PAGE_SIZE:500}
+  geo:
+    max-cells: ${GEO_MAX_CELLS:5000}
+    max-bbox-area-sq-deg: ${GEO_MAX_BBOX_AREA:0.5}

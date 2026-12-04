@@ -33,6 +33,9 @@ bench "data-quality (BROOKLYN)"            "$BASE/api/v1/hotspots/data-quality?b
 bench "gistar last36m/n_fatal (top 100)"   "$BASE/api/v1/hotspots/gistar?window=last36m&variable=n_fatal"
 bench "gistar last36m/n_cyclist (max fam)" "$BASE/api/v1/hotspots/gistar?window=last36m&variable=n_cyclist_hurt&limit=500"
 bench "gistar ranking QUEENS/n_injury"     "$BASE/api/v1/hotspots/gistar?window=last36m&variable=n_injury&borough=QUEENS&limit=500"
+# gistar/layer — the FULL family (no 500 cap), what the map choropleth loads.
+bench "gistar/layer last36m/n_fatal (7.6k)"    "$BASE/api/v1/hotspots/gistar/layer?window=last36m&variable=n_fatal"
+bench "gistar/layer last36m/n_cyclist (7.6k)"  "$BASE/api/v1/hotspots/gistar/layer?window=last36m&variable=n_cyclist_hurt"
 bench "cell-gistar hotspot cell"           "$BASE/api/v1/hotspots/cells/892a100d367ffff/gistar?window=last36m&variable=n_fatal"
 bench "clusters last36m (all variables)"   "$BASE/api/v1/hotspots/clusters?window=last36m"
 bench "clusters last36m/n_fatal"           "$BASE/api/v1/hotspots/clusters?window=last36m&variable=n_fatal"

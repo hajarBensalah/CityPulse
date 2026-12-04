@@ -20,7 +20,10 @@ const store = new SelectionStore();
 const provenance = new ProvenanceBar();
 
 const map = new HotspotMap('map', {
-  onCellClick: (cellId) => void sidePanel?.showCell(cellId, store.get()),
+  onCellClick: (cellId) => {
+    map.flyToCell(cellId);
+    void sidePanel?.showCell(cellId, store.get());
+  },
   onClusterClick: (clusterId, nCells, timeWindow, variable) =>
     sidePanel?.showCluster(clusterId, nCells, timeWindow, variable),
 });
@@ -89,7 +92,7 @@ async function bootstrap(): Promise<void> {
     toast(errorMessage(err));
   }
 
-  sidePanel = new SidePanel(provenance, catalog);
+  sidePanel = new SidePanel(provenance, catalog, map);
   const ranking = new RankingList((cellId) => {
     map.flyToCell(cellId);
     map.selectCell(cellId);
@@ -99,7 +102,17 @@ async function bootstrap(): Promise<void> {
   mountControls(store, catalog);
   void provenance.init();
 
-  store.subscribe((sel) => void loadLayers(sel, ranking));
+  // Esc closes the panel and clears the cell's crashes + selection.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') sidePanel?.close();
+  });
+
+  // Changing window/variable reloads the family; the open cell panel would be
+  // stale (its summary/points are window+variable specific), so close it.
+  store.subscribe((sel) => {
+    sidePanel?.close();
+    void loadLayers(sel, ranking);
+  });
   void loadLayers(store.get(), ranking);
 }
 

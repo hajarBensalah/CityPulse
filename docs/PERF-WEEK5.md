@@ -13,9 +13,10 @@ endpoint, and `EXPLAIN ANALYZE` plans for the heaviest queries.
 **Conclusion up front:** every endpoint is far under the 300 ms budget. The
 Week-4 fact-table endpoints measured at worst p95 = 31 ms; the Gi*/cluster
 endpoints — now exercisable against **real gistar-v1 data** (151,640 Gi* rows,
-706 clusters) — measured at worst p95 = 24.6 ms, worst cold query
-`Execution Time` = 33.5 ms. **No slow query (>300 ms) was found, so no index is
-needed and no `V10` migration is proposed.** The existing V6 indexes already
+706 clusters) — measured at worst p95 = 35.3 ms (the Week-5
+`/hotspots/gistar/layer` full-family endpoint, 7,621 cells, gzipped), worst cold
+query `Execution Time` = 33.5 ms. **No slow query (>300 ms) was found, so no
+index is needed and no `V10` migration is proposed.** The existing V6 indexes already
 serve every query via an index scan. The Gi*/cluster results that the earlier
 revision flagged as un-measured are now in
 [Gi* / clusters on real data](#gi--clusters-on-real-data-gistar-v1-2026-12-04).
@@ -141,16 +142,31 @@ Same methodology (app as `citypulse`, warm, 1 warm-up + n = 60 serial calls,
 | `GET /hotspots/gistar?window=last36m&variable=n_fatal` (top 100) | 15.1 | 24.6 | 100 |
 | `GET /hotspots/gistar …&variable=n_cyclist_hurt&limit=500` (max family, 7,621) | 16.7 | 21.3 | 500 |
 | `GET /hotspots/gistar …&variable=n_injury&borough=QUEENS&limit=500` | 16.3 | 23.7 | 500 |
+| `GET /hotspots/gistar/layer?window=last36m&variable=n_fatal` (**full family, 7,621**) | 9.1 | 34.2 | 7,621 |
+| `GET /hotspots/gistar/layer …&variable=n_cyclist_hurt` (full family, 7,621) | 8.6 | 31.2 | 7,621 |
+| `GET /hotspots/gistar/layer …` as above, `Accept-Encoding: gzip` | 13.1 | 35.3 | 7,621 |
 | `GET /hotspots/cells/{id}/gistar` (scored hotspot cell) | 13.6 | 18.9 | 1 |
 | `GET /hotspots/clusters?window=last36m` (all variables, 159 features) | 14.9 | 17.7 | 159 |
 | `GET /hotspots/clusters?window=last36m&variable=n_fatal` | 11.1 | 16.6 | ~30 |
 | `GET /hotspots/windows` (date ranges, Week-5) | 5.6 | 10.8 | 5 |
 
-Worst Gi*/cluster p95 = **24.6 ms**, far inside 300 ms. The `/gistar` paths run
+Worst Gi*/cluster p95 = **35.3 ms**, far inside 300 ms. The `/gistar*` paths run
 Benjamini–Hochberg over the full ~7.6 k-cell family in the JVM on every request;
 the family fetch itself is `@Cacheable` by published `run_id`, so after the first
 call the DB is not touched again until a republish. HTTP p50s are therefore below
 the cold SQL cost shown next.
+
+**`/hotspots/gistar/layer` (Week-5, full family for the map).** The map
+choropleth needs every scored cell of a `(window, variable)`, not the top 500
+that `/gistar` caps at, so `layer` returns the whole family uncapped and compact
+(`{cellId, z, p, significant, hotspot}`, no geometry — the client rebuilds the
+H3 boundaries). Even returning all 7,621 cells it is the fastest `/gistar*` p50
+(≈9 ms): it skips the sort, the borough pass and the 500-row `rank` assignment,
+and shares the same `run_id`-keyed family cache, so only the BH pass and JSON
+serialization remain. The uncompressed body is ~836 kB; with `Accept-Encoding:
+gzip` (now enabled server-side, `min-response-size` 2 kB) it ships at ~26 kB
+(~33×), adding ~4 ms of p50 compression cost — still p95 = 35.3 ms. Measured the
+same way (1 warm-up + n = 60 serial, `docs/perf/bench-week5.sh`).
 
 ### EXPLAIN ANALYZE — densest family (`find_gistar.sql`, 7,621 rows)
 
@@ -191,7 +207,7 @@ is included in the 11.6 ms.
 
 **None.** Every query is index-served; the Gi* families scan the V6
 `idx_cell_gistar_window_var`, and the only seq scan is on the kB-sized `cluster`
-table where a scan is optimal. Worst cold query 33.5 ms, worst p95 24.6 ms — no
+table where a scan is optimal. Worst cold query 33.5 ms, worst p95 35.3 ms — no
 query approaches the 300 ms budget, so no `V10` migration is proposed. The first
 lever if a future, larger dataset regresses the Gi* path is the `ref.h3_cell` PK
 probe per cell (already the cheapest join shape), not a new index.

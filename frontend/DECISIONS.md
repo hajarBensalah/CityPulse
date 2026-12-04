@@ -50,9 +50,12 @@ Choices made autonomously per the working agreement. Branch
     cached.
 11. **Data-age badge thresholds mirror the backend**: OK < 14 days, WARN
     14–30, STALE > 30 (the backend's `stale-threshold-days` is 14).
-12. **Window date ranges are derived client-side** from the closed enum
-    (`last36m` + four calendar years) only to bound the monthly-counts chart;
-    there is no `/windows` endpoint (`API-GAPS.md`).
+12. **Window date ranges come from the backend `/hotspots/windows`** endpoint
+    (contract v1.2 G2), loaded once into a `WindowCatalog`. The ranges are shown
+    in the UI (control caption + side-panel subtitle) and bound the monthly
+    chart, so the Gi\* dates match the backend exactly — no client-side
+    computation. Only the French **labels** stay client-side (the endpoint
+    returns none); keyed by the closed `code` set. See `API-GAPS.md` §4.
 
 ## UX
 

@@ -1,26 +1,37 @@
 import type { TimeWindowCode, VariableCode } from '../api/types';
-import { WINDOWS } from '../domain/windows';
+import type { WindowCatalog } from '../domain/windows';
 import { VARIABLES } from '../domain/variables';
 import { el, mustGet } from './dom';
 import type { SelectionStore } from './state';
 
-/** Render the time-window + variable selectors and wire them to the store. */
-export function mountControls(store: SelectionStore): void {
+/**
+ * Render the time-window + variable selectors and wire them to the store.
+ * Window options and the range caption come from the backend `/windows`
+ * catalog (labels client-side, dates from the API).
+ */
+export function mountControls(store: SelectionStore, windows: WindowCatalog): void {
   const root = mustGet('controls');
   const sel = store.get();
 
   const windowSelect = el('select', { id: 'window-select', 'aria-label': 'Fenêtre temporelle' });
-  for (const w of WINDOWS) {
+  for (const w of windows.all()) {
     windowSelect.append(
       el(
         'option',
         w.code === sel.window ? { value: w.code, selected: 'selected' } : { value: w.code },
-        [w.label],
+        [`${w.label} · ${w.rangeLabel}`],
       ),
     );
   }
+
+  const rangeCaption = el('span', { id: 'window-range', class: 'range-caption' }, [
+    windows.rangeLabel(sel.window),
+  ]);
+
   windowSelect.addEventListener('change', () => {
-    store.set({ window: windowSelect.value as TimeWindowCode });
+    const code = windowSelect.value as TimeWindowCode;
+    store.set({ window: code });
+    rangeCaption.textContent = windows.rangeLabel(code);
   });
 
   const variableSelect = el('select', { id: 'variable-select', 'aria-label': 'Variable' });
@@ -38,7 +49,11 @@ export function mountControls(store: SelectionStore): void {
   });
 
   root.append(
-    el('label', { class: 'control' }, [el('span', { text: 'Fenêtre' }), windowSelect]),
+    el('label', { class: 'control' }, [
+      el('span', { text: 'Fenêtre' }),
+      windowSelect,
+      rangeCaption,
+    ]),
     el('label', { class: 'control' }, [el('span', { text: 'Variable' }), variableSelect]),
   );
 }

@@ -109,6 +109,19 @@ export interface ClustersResponse {
   features: ClusterFeature[];
 }
 
+// ---- GET /api/v1/hotspots/windows --------------------------------------
+
+export interface WindowRangeDto {
+  code: string;
+  /** First-of-month ISO date; null for last36m until a completeness run exists. */
+  from: string | null;
+  to: string | null;
+}
+
+export interface WindowsResponse {
+  windows: WindowRangeDto[];
+}
+
 // ---- GET /api/v1/geo/cells/{cellId} ------------------------------------
 
 export interface CellResponse {

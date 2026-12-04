@@ -129,6 +129,14 @@ class GeoEndpointIT extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void getCells_bboxAreaTooLarge_returns400() {
+        // 1° × 2° = 2 deg² well over the 0.5 deg² default cap.
+        ResponseEntity<String> r = get("/api/v1/geo/cells?bbox=-74.0,40.0,-73.0,42.0");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(r.getBody()).contains("area");
+    }
+
     // ── GET /api/v1/geo/cells/{cellId} ──────────────────────────────────────
 
     @Test

@@ -1,5 +1,7 @@
 package dev.citypulse.hotspots.adapter.in.web;
 
+import dev.citypulse.hotspots.application.CellGistarResult;
+import dev.citypulse.hotspots.application.GetCellGistarUseCase;
 import dev.citypulse.hotspots.application.GetCellMonthsUseCase;
 import dev.citypulse.hotspots.application.GetClustersUseCase;
 import dev.citypulse.hotspots.application.GetDataQualityUseCase;
@@ -31,13 +33,16 @@ public class HotspotsController {
     private final GetCellMonthsUseCase getCellMonths;
     private final GetDataQualityUseCase getDataQuality;
     private final GetGistarRankingUseCase getGistarRanking;
+    private final GetCellGistarUseCase getCellGistar;
     private final GetClustersUseCase getClusters;
 
     public HotspotsController(GetCellMonthsUseCase getCellMonths, GetDataQualityUseCase getDataQuality,
-                              GetGistarRankingUseCase getGistarRanking, GetClustersUseCase getClusters) {
+                              GetGistarRankingUseCase getGistarRanking, GetCellGistarUseCase getCellGistar,
+                              GetClustersUseCase getClusters) {
         this.getCellMonths = getCellMonths;
         this.getDataQuality = getDataQuality;
         this.getGistarRanking = getGistarRanking;
+        this.getCellGistar = getCellGistar;
         this.getClusters = getClusters;
     }
 
@@ -107,6 +112,29 @@ public class HotspotsController {
                 .toList();
         return ResponseEntity.ok(new GistarResponse(
                 r.window(), r.variable(), r.alpha(), r.totalTests(), r.provenance(), cells));
+    }
+
+    @GetMapping("/cells/{cellId}/gistar")
+    @Operation(summary = "Gi* statistics for one cell",
+               description = "Getis-Ord Gi* result for a single cell in a (window, variable) family. "
+                       + "Three outcomes: (1) an unknown cell id → 404; (2) a real grid cell that the Gi* "
+                       + "job did not score for this window/variable → 200 with hasData=false and null "
+                       + "stats — it lies outside the Gi* universe (cells with an NTA or ≥1 crash), which is "
+                       + "a successful answer, not a missing resource; (3) a scored cell → 200 with "
+                       + "hasData=true, z-score, raw p-value, the family-wide Benjamini-Hochberg 'significant' "
+                       + "flag, 'hotspot' (z>0 AND significant) and 'rank' over the full family. "
+                       + "Example: /api/v1/hotspots/cells/892a100d67bffff/gistar?window=last36m&variable=n_fatal")
+    public ResponseEntity<CellGistarResponse> getCellGistar(
+            @PathVariable String cellId,
+            @Parameter(description = "Time window code", example = "last36m")
+            @RequestParam String window,
+            @Parameter(description = "Variable code", example = "n_fatal")
+            @RequestParam String variable) {
+
+        CellGistarResult r = getCellGistar.execute(cellId, window, variable);
+        return ResponseEntity.ok(new CellGistarResponse(
+                r.cellId(), r.window(), r.variable(), r.hasData(), r.alpha(), r.totalTests(),
+                r.zScore(), r.pValue(), r.significant(), r.hotspot(), r.rank(), r.provenance()));
     }
 
     @GetMapping("/clusters")

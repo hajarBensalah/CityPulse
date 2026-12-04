@@ -49,6 +49,35 @@ class BenjaminiHochbergTest {
         assertThat(BenjaminiHochberg.significant(new double[0], 0.05)).isEmpty();
     }
 
+    @Test
+    void singleTest_m1_rejectedWhenBelowAlpha() {
+        // m=1: the only threshold is 1/1*alpha = alpha, so p<=alpha is rejected.
+        assertThat(BenjaminiHochberg.significant(new double[]{0.04}, 0.05)).containsExactly(true);
+        assertThat(BenjaminiHochberg.significant(new double[]{0.06}, 0.05)).containsExactly(false);
+        // Boundary: p == alpha is rejected (comparison is <=).
+        assertThat(BenjaminiHochberg.significant(new double[]{0.05}, 0.05)).containsExactly(true);
+    }
+
+    @Test
+    void ties_partialRejection_keepsTiedPairTogether() {
+        // m=4, alpha=0.05. Sorted p = [0.01, 0.01, 0.80, 0.90].
+        // thresholds k/m*alpha = [0.0125, 0.025, 0.0375, 0.05].
+        // rank1: 0.01<=0.0125 ✓, rank2: 0.01<=0.025 ✓, rank3: 0.80 ✗, rank4: 0.90 ✗ → maxK=2.
+        // Both tied 0.01 entries are rejected together; the two large ones are not.
+        double[] p = {0.01, 0.80, 0.01, 0.90};
+        assertThat(BenjaminiHochberg.significant(p, 0.05)).containsExactly(true, false, true, false);
+    }
+
+    @Test
+    void ties_stepUpLiftsAFailingMiddleRank() {
+        // m=4, alpha=0.05. Sorted p = [0.01, 0.01, 0.04, 0.04].
+        // thresholds = [0.0125, 0.025, 0.0375, 0.05].
+        // rank3: 0.04<=0.0375 ✗ (fails its own threshold) but rank4: 0.04<=0.05 ✓ → maxK=4,
+        // so the step-up rule rejects every rank up to 4 — all four significant.
+        double[] p = {0.04, 0.01, 0.04, 0.01};
+        assertThat(BenjaminiHochberg.significant(p, 0.05)).containsExactly(true, true, true, true);
+    }
+
     private static int countTrue(boolean[] a) {
         int n = 0;
         for (boolean b : a) if (b) n++;

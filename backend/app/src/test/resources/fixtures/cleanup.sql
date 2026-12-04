@@ -7,6 +7,8 @@ TRUNCATE TABLE
     hotspots.cell_gistar,
     hotspots.cluster,
     hotspots.street_month_fact,
+    hotspots.crash_point,
+    staging.crash_point,
     staging.cell_month_fact,
     staging.unlocated_month,
     staging.month_completeness,

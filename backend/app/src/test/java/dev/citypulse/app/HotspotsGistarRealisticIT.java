@@ -1,5 +1,6 @@
 package dev.citypulse.app;
 
+import dev.citypulse.hotspots.adapter.in.web.GistarResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -197,6 +198,80 @@ class HotspotsGistarRealisticIT extends BaseIntegrationTest {
         ResponseEntity<String> r = get("/api/v1/hotspots/clusters?window=2023");
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(r.getBody()).contains("\"features\":[]");
+    }
+
+    // ── cross-endpoint invariant: BH hotspots == cluster cells (all families) ─
+
+    /**
+     * Contract v1.2 / gistar-v1 (G5): the cells the backend calls hotspots
+     * (z_score > 0 AND Benjamini-Hochberg significant at alpha) must be exactly
+     * the cells inside {@code hotspots.cluster}. This exercises it end-to-end for
+     * every (time_window, variable) family: the hotspot count comes from the real
+     * {@code /gistar} API (so the backend's own BH runs), the published cluster
+     * cell count from {@code hotspots.cluster.n_cells}. Clusters of one family
+     * never share a cell (G5), so the per-cell set equality collapses to a count
+     * equality here; membership identity is pinned by the sha256(cluster_id)
+     * tests above and proven exhaustively on real data by
+     * {@code docs/verify/verify-gistar-clusters.sql}.
+     */
+    @Test
+    void everyFamily_backendHotspotCount_equalsClusterCellSum() {
+        for (String w : List.of("last36m", "2023", "2024", "2025", "2026")) {
+            for (String v : List.of("n_fatal", "n_injury", "n_no_injury", "n_cyclist_hurt")) {
+                GistarResponse g = restTemplate.getForObject(
+                        baseUrl() + "/api/v1/hotspots/gistar?window=" + w + "&variable=" + v + "&limit=500",
+                        GistarResponse.class);
+                assertThat(g).isNotNull();
+                long hotspots = g.cells().stream()
+                        .filter(c -> c.significant() && c.zScore() > 0)
+                        .count();
+
+                Integer clusterCells = jdbcClient.sql(
+                                "SELECT COALESCE(sum(n_cells), 0) FROM hotspots.cluster "
+                                        + "WHERE time_window = :w AND variable = :v")
+                        .param("w", w).param("v", v)
+                        .query(Integer.class).single();
+
+                assertThat(clusterCells)
+                        .as("family %s/%s: sum(cluster.n_cells) must equal backend BH hotspot count", w, v)
+                        .isEqualTo((int) hotspots);
+            }
+        }
+    }
+
+    // ── contract v1.2: p_value is raw and two-sided, unchanged by the backend ─
+
+    /**
+     * The backend exposes {@code cell_gistar.p_value} verbatim: raw (no FDR
+     * correction folded in — that lives only in {@code significant}) and
+     * two-sided. Two-sidedness is self-evident here: two cells with equal |z| of
+     * opposite sign (+0.8 and -0.8) carry the same p, and the rank-1 cell keeps
+     * the fixture's exact stored p.
+     */
+    @Test
+    void gistar_pValueIsRawAndTwoSided() {
+        GistarResponse g = restTemplate.getForObject(
+                baseUrl() + "/api/v1/hotspots/gistar?window=last36m&variable=n_fatal&limit=500",
+                GistarResponse.class);
+        assertThat(g).isNotNull();
+
+        GistarResponse.Cell seed = cell(g, BK_SEED);          // z = 3.6
+        assertThat(seed.zScore()).isEqualTo(3.6);
+        assertThat(seed.pValue()).isEqualTo(0.0003182171803); // exact fixture value, unchanged
+
+        GistarResponse.Cell zPos = cell(g, "892a100d2d7ffff"); // z = +0.8
+        GistarResponse.Cell zNeg = cell(g, "892a100dec7ffff"); // z = -0.8
+        assertThat(zPos.zScore()).isEqualTo(0.8);
+        assertThat(zNeg.zScore()).isEqualTo(-0.8);
+        // Two-sided: p depends on |z| only, so opposite signs give the same p.
+        assertThat(zPos.pValue()).isEqualTo(zNeg.pValue()).isEqualTo(0.4237107972);
+    }
+
+    private static GistarResponse.Cell cell(GistarResponse g, String cellId) {
+        return g.cells().stream()
+                .filter(c -> c.cellId().equals(cellId))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("cell not in family: " + cellId));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────

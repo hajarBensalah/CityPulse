@@ -3,6 +3,7 @@ import './style.css';
 
 import { api } from './api/client';
 import { toFeatureCollection } from './domain/gistar';
+import { WindowCatalog } from './domain/windows';
 import { HotspotMap } from './ui/map';
 import { SelectionStore, type Selection } from './ui/state';
 import { mountControls } from './ui/controls';
@@ -17,25 +18,20 @@ const MAX_PAGE_SIZE = 500;
 
 const store = new SelectionStore();
 const provenance = new ProvenanceBar();
-const sidePanel = new SidePanel(provenance);
-const ranking = new RankingList((cellId) => {
-  map.flyToCell(cellId);
-  void sidePanel.showCell(cellId, store.get());
-});
 
 const map = new HotspotMap('map', {
-  onCellClick: (cellId) => void sidePanel.showCell(cellId, store.get()),
+  onCellClick: (cellId) => void sidePanel?.showCell(cellId, store.get()),
   onClusterClick: (clusterId, nCells, timeWindow, variable) =>
-    sidePanel.showCluster(clusterId, nCells, timeWindow, variable),
+    sidePanel?.showCluster(clusterId, nCells, timeWindow, variable),
 });
 
-mountControls(store);
-void provenance.init();
+// Created once the window catalog has loaded (it needs the resolved ranges).
+let sidePanel: SidePanel | undefined;
 
 let loadToken = 0;
 
 /** Load the hotspot + cluster layers for a selection and refresh the UI. */
-async function loadLayers(sel: Selection): Promise<void> {
+async function loadLayers(sel: Selection, ranking: RankingList): Promise<void> {
   const myToken = ++loadToken;
   ranking.setLoading();
   setBusy(true);
@@ -49,6 +45,15 @@ async function loadLayers(sel: Selection): Promise<void> {
     map.setHotspots(toFeatureCollection(gistar.cells));
     map.setClusters(clusters);
     ranking.setCells(gistar.cells, gistar.totalTests);
+
+    // Debug/test seam: expose how many features the current layers hold so the
+    // Playwright smoke test can confirm the map actually received cells/clusters.
+    (globalThis as typeof globalThis & { __cityPulse?: unknown }).__cityPulse = {
+      window: sel.window,
+      variable: sel.variable,
+      hotspots: gistar.cells.length,
+      clusters: clusters.features.length,
+    };
   } catch (err) {
     if (myToken !== loadToken) return;
     const message = errorMessage(err);
@@ -63,5 +68,29 @@ function setBusy(busy: boolean): void {
   mustGet('app').classList.toggle('busy', busy);
 }
 
-store.subscribe((sel) => void loadLayers(sel));
-void loadLayers(store.get());
+/** Fetch the window catalog (ranges), then mount the UI and load the layers. */
+async function bootstrap(): Promise<void> {
+  let catalog: WindowCatalog;
+  try {
+    const res = await api.getWindows();
+    catalog = new WindowCatalog(res.windows);
+  } catch (err) {
+    // Non-fatal: labels still work, ranges show "plage indisponible".
+    catalog = new WindowCatalog([]);
+    toast(errorMessage(err));
+  }
+
+  sidePanel = new SidePanel(provenance, catalog);
+  const ranking = new RankingList((cellId) => {
+    map.flyToCell(cellId);
+    void sidePanel?.showCell(cellId, store.get());
+  });
+
+  mountControls(store, catalog);
+  void provenance.init();
+
+  store.subscribe((sel) => void loadLayers(sel, ranking));
+  void loadLayers(store.get(), ranking);
+}
+
+void bootstrap();

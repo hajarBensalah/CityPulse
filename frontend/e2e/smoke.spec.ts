@@ -26,15 +26,29 @@ test('loads the hotspots map shell and the hotspot layer', async ({ page }) => {
   // MapLibre canvas mounted.
   await expect(page.locator('#map canvas')).toBeVisible();
 
-  // The ranking panel resolves to either results or a clear message — not a
-  // perpetual spinner. (Needs the backend running with Gi* data.)
+  // The window control shows the backend-resolved date range (from /windows).
+  const rangeCaption = page.locator('#window-range');
+  await expect(rangeCaption).not.toHaveText('');
+  await expect(rangeCaption).not.toHaveText('plage indisponible');
+
+  // The map layers actually received cells and clusters (default last36m/n_fatal).
+  const readCounts = () =>
+    page.evaluate(
+      () =>
+        (globalThis as typeof globalThis & { __cityPulse?: { hotspots: number; clusters: number } })
+          .__cityPulse,
+    );
+  await expect
+    .poll(async () => (await readCounts())?.hotspots ?? 0, { timeout: 15_000 })
+    .toBeGreaterThan(0);
+  const loaded = await readCounts();
+  expect(loaded?.hotspots, 'hotspot cells rendered').toBeGreaterThan(0);
+  expect(loaded?.clusters, 'clusters rendered').toBeGreaterThan(0);
+
+  // The ranking panel resolves to actual rows (not a perpetual spinner).
   const ranking = page.locator('#ranking');
   await expect(ranking.getByRole('heading', { name: 'Classement' })).toBeVisible();
-  await expect
-    .poll(async () => (await ranking.locator('.rank-row, .error-text, .muted').count()) > 0, {
-      timeout: 15_000,
-    })
-    .toBe(true);
+  await expect(ranking.locator('.rank-row').first()).toBeVisible({ timeout: 15_000 });
 
   // Changing a control must not throw.
   await variableSelect.selectOption('n_injury');

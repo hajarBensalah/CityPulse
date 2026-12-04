@@ -1,48 +1,79 @@
 import type { TimeWindowCode } from '../api/types';
+import { formatMonth } from './format';
 
 /**
- * The five named windows the backend scores (contracts/db/hotspots-v1.md).
- * The backend owns the date ranges; it exposes no `/windows` endpoint
- * (see frontend/API-GAPS.md), so the ranges below are derived client-side for
- * the monthly-counts chart only — they must match the backend's definitions.
- *
- * `last36m` is a rolling 36-month window ending at the current month; the
- * explicit years are calendar years.
+ * The five named windows the backend scores. The **codes** are the closed
+ * contract set; the **date ranges** come from `GET /api/v1/hotspots/windows`
+ * (contract v1.2 G2) — the backend owns them, so they are no longer computed
+ * client-side. French **labels** stay here because the endpoint returns none.
  */
-export interface WindowDef {
-  code: TimeWindowCode;
-  label: string;
-  /** Inclusive [from, to] first-of-month bounds for the monthly chart. */
-  range(now: Date): { from: string; to: string };
-}
-
-function firstOfMonth(year: number, month0: number): string {
-  const m = String(month0 + 1).padStart(2, '0');
-  return `${year}-${m}-01`;
-}
-
-function yearRange(year: number): (now: Date) => { from: string; to: string } {
-  return () => ({ from: `${year}-01-01`, to: `${year}-12-01` });
-}
-
-export const WINDOWS: readonly WindowDef[] = [
-  {
-    code: 'last36m',
-    label: '36 derniers mois',
-    range: (now) => {
-      const to = firstOfMonth(now.getFullYear(), now.getMonth());
-      const start = new Date(now.getFullYear(), now.getMonth() - 35, 1);
-      return { from: firstOfMonth(start.getFullYear(), start.getMonth()), to };
-    },
-  },
-  { code: '2023', label: 'Année 2023', range: yearRange(2023) },
-  { code: '2024', label: 'Année 2024', range: yearRange(2024) },
-  { code: '2025', label: 'Année 2025', range: yearRange(2025) },
-  { code: '2026', label: 'Année 2026', range: yearRange(2026) },
-];
+export const WINDOW_CODES: readonly TimeWindowCode[] = ['last36m', '2023', '2024', '2025', '2026'];
 
 export const DEFAULT_WINDOW: TimeWindowCode = 'last36m';
 
+const LABELS: Record<TimeWindowCode, string> = {
+  last36m: '36 derniers mois',
+  '2023': 'Année 2023',
+  '2024': 'Année 2024',
+  '2025': 'Année 2025',
+  '2026': 'Année 2026',
+};
+
 export function windowLabel(code: TimeWindowCode): string {
-  return WINDOWS.find((w) => w.code === code)?.label ?? code;
+  return LABELS[code] ?? code;
+}
+
+/** A resolved window range as first-of-month ISO dates; null until resolved. */
+export interface WindowRange {
+  from: string | null;
+  to: string | null;
+}
+
+export interface WindowView {
+  code: TimeWindowCode;
+  label: string;
+  range: WindowRange;
+  /** Human range, e.g. "déc. 2023 – nov. 2026", or a fallback when unresolved. */
+  rangeLabel: string;
+}
+
+/**
+ * Immutable lookup over the ranges returned by `/hotspots/windows`. Built once
+ * at startup from the API response and passed to the controls and side panel so
+ * the whole UI labels maps with the exact dates the Gi* job used.
+ */
+export class WindowCatalog {
+  private readonly ranges: Map<TimeWindowCode, WindowRange>;
+
+  constructor(entries: { code: string; from: string | null; to: string | null }[]) {
+    this.ranges = new Map();
+    for (const e of entries) {
+      if ((WINDOW_CODES as readonly string[]).includes(e.code)) {
+        this.ranges.set(e.code as TimeWindowCode, { from: e.from, to: e.to });
+      }
+    }
+  }
+
+  range(code: TimeWindowCode): WindowRange {
+    return this.ranges.get(code) ?? { from: null, to: null };
+  }
+
+  rangeLabel(code: TimeWindowCode): string {
+    const { from, to } = this.range(code);
+    if (!from || !to) return 'plage indisponible';
+    return `${formatMonth(from)} – ${formatMonth(to)}`;
+  }
+
+  view(code: TimeWindowCode): WindowView {
+    return {
+      code,
+      label: windowLabel(code),
+      range: this.range(code),
+      rangeLabel: this.rangeLabel(code),
+    };
+  }
+
+  all(): WindowView[] {
+    return WINDOW_CODES.map((code) => this.view(code));
+  }
 }

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CityPulse — Points chauds d'accidents</title>
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar">
+        <h1 class="brand">CityPulse</h1>
+        <span class="subtitle">Points chauds d'accidents · NYC</span>
+        <div id="controls"></div>
+        <div id="provenance"></div>
+      </header>
+      <main id="main">
+        <aside id="sidebar">
+          <div id="ranking"></div>
+        </aside>
+        <div id="map"></div>
+        <aside id="panel" class="hidden"></aside>
+      </main>
+      <div id="toast" class="hidden" role="alert"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

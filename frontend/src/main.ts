@@ -36,22 +36,30 @@ async function loadLayers(sel: Selection, ranking: RankingList): Promise<void> {
   ranking.setLoading();
   setBusy(true);
   try {
-    const [gistar, clusters] = await Promise.all([
+    // The map draws the FULL family from /gistar/layer (no 500 cap); /gistar is
+    // kept only for the ranking list (ranked + capped). Both share the backend's
+    // run_id cache, so this is two cheap reads. The previous layer stays on the
+    // map (dimmed) until all three resolve, so switching window/variable never
+    // flickers to an empty map.
+    const [layer, gistar, clusters] = await Promise.all([
+      api.getGistarLayer({ window: sel.window, variable: sel.variable }),
       api.getGistar({ window: sel.window, variable: sel.variable, limit: MAX_PAGE_SIZE }),
       api.getClusters({ window: sel.window, variable: sel.variable }),
     ]);
     if (myToken !== loadToken) return;
 
-    map.setHotspots(toFeatureCollection(gistar.cells));
+    map.setHotspots(toFeatureCollection(layer.cells));
     map.setClusters(clusters);
     ranking.setCells(gistar.cells, gistar.totalTests);
 
     // Debug/test seam: expose how many features the current layers hold so the
-    // Playwright smoke test can confirm the map actually received cells/clusters.
+    // Playwright smoke test can confirm the map received the whole family
+    // (`hotspots` > 500, which /gistar alone could never deliver).
     (globalThis as typeof globalThis & { __cityPulse?: unknown }).__cityPulse = {
       window: sel.window,
       variable: sel.variable,
-      hotspots: gistar.cells.length,
+      hotspots: layer.cells.length,
+      rankingCells: gistar.cells.length,
       clusters: clusters.features.length,
     };
   } catch (err) {
@@ -66,6 +74,7 @@ async function loadLayers(sel: Selection, ranking: RankingList): Promise<void> {
 
 function setBusy(busy: boolean): void {
   mustGet('app').classList.toggle('busy', busy);
+  mustGet('map-loading').classList.toggle('hidden', !busy);
 }
 
 /** Fetch the window catalog (ranges), then mount the UI and load the layers. */
@@ -83,6 +92,7 @@ async function bootstrap(): Promise<void> {
   sidePanel = new SidePanel(provenance, catalog);
   const ranking = new RankingList((cellId) => {
     map.flyToCell(cellId);
+    map.selectCell(cellId);
     void sidePanel?.showCell(cellId, store.get());
   });
 

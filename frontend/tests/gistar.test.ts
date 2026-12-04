@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GistarCell } from '../src/api/types';
+import type { GistarLayerCell } from '../src/api/types';
 import {
   cellPolygon,
   isHotspot,
@@ -12,14 +12,14 @@ import {
 
 const CELL = '892a100d67bffff'; // real NYC res-9 cell from the contract
 
-function cell(overrides: Partial<GistarCell> = {}): GistarCell {
+/** A /gistar/layer cell (compact z/p field names, carries the backend hotspot flag). */
+function cell(overrides: Partial<GistarLayerCell> = {}): GistarLayerCell {
   return {
     cellId: CELL,
-    borough: 'BROOKLYN',
-    zScore: 3.6,
-    pValue: 0.000318,
+    z: 3.6,
+    p: 0.000318,
     significant: true,
-    rank: 1,
+    hotspot: true,
     ...overrides,
   };
 }
@@ -48,15 +48,23 @@ describe('cellPolygon', () => {
 });
 
 describe('toFeature / toFeatureCollection', () => {
-  it('carries the stats and derived hotspot flag into properties', () => {
+  it('maps compact z/p onto the feature props and carries the backend hotspot flag', () => {
     const f = toFeature(cell());
+    expect(f.id).toBe(CELL); // cellId doubles as the feature id for feature-state
+    expect(f.properties.cellId).toBe(CELL);
     expect(f.properties.hotspot).toBe(true);
     expect(f.properties.zScore).toBe(3.6);
-    expect(f.properties.rank).toBe(1);
+    expect(f.properties.pValue).toBe(0.000318);
+  });
+
+  it('trusts the backend hotspot flag rather than recomputing it', () => {
+    // A negative-z "significant cold spot" is not a hotspot; the layer says so.
+    const f = toFeature(cell({ z: -3.6, significant: true, hotspot: false }));
+    expect(f.properties.hotspot).toBe(false);
   });
 
   it('wraps every cell into a FeatureCollection', () => {
-    const fc = toFeatureCollection([cell(), cell({ cellId: '892a100d6bbffff', rank: 2 })]);
+    const fc = toFeatureCollection([cell(), cell({ cellId: '892a100d6bbffff' })]);
     expect(fc.type).toBe('FeatureCollection');
     expect(fc.features).toHaveLength(2);
   });

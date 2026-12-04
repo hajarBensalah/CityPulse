@@ -46,6 +46,30 @@ describe('api.getGistar', () => {
   });
 });
 
+describe('api.getGistarLayer', () => {
+  it('hits /gistar/layer with window+variable and no limit', async () => {
+    const body = {
+      window: 'last36m',
+      variable: 'n_fatal',
+      totalTests: 7621,
+      provenance: null,
+      cells: [{ cellId: '892a100ded7ffff', z: 3.6, p: 0.000318, significant: true, hotspot: true }],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(body));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await api.getGistarLayer({ window: 'last36m', variable: 'n_fatal' });
+
+    expect(res.totalTests).toBe(7621);
+    expect(res.cells[0]!.hotspot).toBe(true);
+    const url = fetchMock.mock.calls[0]![0] as string;
+    expect(url).toContain('/api/v1/hotspots/gistar/layer');
+    expect(url).toContain('window=last36m');
+    expect(url).toContain('variable=n_fatal');
+    expect(url).not.toContain('limit'); // the layer is uncapped
+  });
+});
+
 describe('error normalisation', () => {
   it('maps 400 to a bad-request ApiError with the problem detail', async () => {
     vi.stubGlobal(

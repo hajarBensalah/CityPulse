@@ -12,6 +12,7 @@ import type {
   CellResponse,
   ClustersResponse,
   FreshnessResponse,
+  GistarLayerResponse,
   GistarResponse,
   PipelineRunSummary,
   ProblemDetail,
@@ -85,6 +86,11 @@ export interface ApiClient {
     limit?: number;
     signal?: AbortSignal;
   }): Promise<GistarResponse>;
+  getGistarLayer(args: {
+    window: TimeWindowCode;
+    variable: VariableCode;
+    signal?: AbortSignal;
+  }): Promise<GistarLayerResponse>;
   getCellGistar(args: {
     cellId: string;
     window: TimeWindowCode;
@@ -116,6 +122,12 @@ export const api: ApiClient = {
   getGistar: ({ window, variable, borough, limit, signal }) =>
     request<GistarResponse>(
       `${base}/hotspots/gistar${qs({ window, variable, borough, limit })}`,
+      signal,
+    ),
+
+  getGistarLayer: ({ window, variable, signal }) =>
+    request<GistarLayerResponse>(
+      `${base}/hotspots/gistar/layer${qs({ window, variable })}`,
       signal,
     ),
 

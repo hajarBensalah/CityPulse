@@ -35,14 +35,21 @@ test('loads the hotspots map shell and the hotspot layer', async ({ page }) => {
   const readCounts = () =>
     page.evaluate(
       () =>
-        (globalThis as typeof globalThis & { __cityPulse?: { hotspots: number; clusters: number } })
-          .__cityPulse,
+        (
+          globalThis as typeof globalThis & {
+            __cityPulse?: { hotspots: number; rankingCells: number; clusters: number };
+          }
+        ).__cityPulse,
     );
   await expect
     .poll(async () => (await readCounts())?.hotspots ?? 0, { timeout: 15_000 })
     .toBeGreaterThan(0);
   const loaded = await readCounts();
-  expect(loaded?.hotspots, 'hotspot cells rendered').toBeGreaterThan(0);
+  // The map draws the FULL Gi* family from /gistar/layer, not the 500-capped
+  // /gistar ranking — so the layer must hold well over 500 cells on real data.
+  expect(loaded?.hotspots, 'full family rendered (layer > 500 cells)').toBeGreaterThan(500);
+  // The ranking list stays fed from /gistar and is therefore capped at 500.
+  expect(loaded?.rankingCells, 'ranking cells capped').toBeLessThanOrEqual(500);
   expect(loaded?.clusters, 'clusters rendered').toBeGreaterThan(0);
 
   // The ranking panel resolves to actual rows (not a perpetual spinner).

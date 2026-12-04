@@ -17,6 +17,7 @@ import type {
   ProblemDetail,
   TimeWindowCode,
   VariableCode,
+  WindowsResponse,
 } from './types';
 
 export type ApiErrorKind = 'bad-request' | 'not-found' | 'server' | 'network';
@@ -102,6 +103,7 @@ export interface ApiClient {
     signal?: AbortSignal;
   }): Promise<ClustersResponse>;
   getCell(args: { cellId: string; signal?: AbortSignal }): Promise<CellResponse>;
+  getWindows(args?: { signal?: AbortSignal }): Promise<WindowsResponse>;
   getFreshness(args?: { signal?: AbortSignal }): Promise<FreshnessResponse>;
   getRuns(args?: {
     job?: string;
@@ -134,6 +136,8 @@ export const api: ApiClient = {
 
   getCell: ({ cellId, signal }) =>
     request<CellResponse>(`${base}/geo/cells/${encodeURIComponent(cellId)}`, signal),
+
+  getWindows: (args) => request<WindowsResponse>(`${base}/hotspots/windows`, args?.signal),
 
   getFreshness: (args) => request<FreshnessResponse>(`${base}/platform/freshness`, args?.signal),
 

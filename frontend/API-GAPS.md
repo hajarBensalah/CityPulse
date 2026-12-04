@@ -35,18 +35,19 @@ methodVersion`.
 - **Would help:** add `methodVersion` to the `Provenance` record so one call
   per view suffices.
 
-## 4. No `/hotspots/windows` endpoint
+## 4. ~~No `/hotspots/windows` endpoint~~ — RESOLVED (contract v1.2 G2)
 
-A DB note referenced `GET /api/v1/hotspots/windows` for "window labels and date
-ranges", but no such endpoint exists in `HotspotsController`. The window set is
-the closed enum `{last36m, 2023, 2024, 2025, 2026}`.
+The backend now exposes `GET /api/v1/hotspots/windows`, returning
+`{ windows: [{ code, from, to }] }` with first-of-month dates (`last36m` is the
+36 months ending at the latest `COMPLETE` month; `from`/`to` are null until a
+completeness run is published). The frontend consumes it via `WindowCatalog`
+(`src/domain/windows.ts`): the **date ranges now come from the backend** and are
+shown in the UI, so the rolling-`last36m` guesswork is gone.
 
-- **Workaround:** window labels (French) and the date ranges used to bound the
-  monthly-counts chart are defined client-side in `src/domain/windows.ts`, from
-  the contract. The `last36m` range is computed as a rolling 36 months and may
-  not match the backend's exact definition.
-- **Would help:** a small `/windows` endpoint returning `{code, label?, from,
-to}` so the ranges have a single source of truth.
+- **Remaining nit:** the endpoint returns no human **label**, so the French
+  labels still live client-side (keyed by `code`). A `label` field would remove
+  the last client-side piece, but it is minor and arguably a localisation
+  concern the frontend should own anyway.
 
 ## 5. `nature` is only on cell-months
 

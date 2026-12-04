@@ -1,8 +1,9 @@
 import { api } from '../api/client';
 import type { CellGistarResponse, CellMonthsResponse } from '../api/types';
 import { variableLabel, VARIABLES } from '../domain/variables';
-import { windowLabel, WINDOWS } from '../domain/windows';
+import { windowLabel, type WindowCatalog } from '../domain/windows';
 import { formatPValue, formatZScore, natureLabel } from '../domain/format';
+import type { MonthEntry } from '../api/types';
 import { buildMonthlyChart } from './chart';
 import { el, clear, mustGet } from './dom';
 import { errorMessage } from './feedback';
@@ -13,7 +14,10 @@ import type { Selection } from './state';
 export class SidePanel {
   private token = 0;
 
-  constructor(private readonly provenance: ProvenanceBar) {}
+  constructor(
+    private readonly provenance: ProvenanceBar,
+    private readonly windows: WindowCatalog,
+  ) {}
 
   private root(): HTMLElement {
     return mustGet('panel');
@@ -49,14 +53,18 @@ export class SidePanel {
       el('p', { class: 'muted', text: 'Chargement…' }),
     );
 
+    // Monthly counts are bounded by the backend-resolved window range. When the
+    // range is unresolved (last36m before a completeness run) we skip the chart.
+    const range = this.windows.range(sel.window);
     let gistar: CellGistarResponse;
-    let months: CellMonthsResponse;
+    let months: CellMonthsResponse | null = null;
     try {
-      const range = WINDOWS.find((w) => w.code === sel.window)!.range(new Date());
-      [gistar, months] = await Promise.all([
-        api.getCellGistar({ cellId, window: sel.window, variable: sel.variable }),
-        api.getCellMonths({ cellId, from: range.from, to: range.to }),
-      ]);
+      const gistarP = api.getCellGistar({ cellId, window: sel.window, variable: sel.variable });
+      const monthsP =
+        range.from && range.to
+          ? api.getCellMonths({ cellId, from: range.from, to: range.to })
+          : Promise.resolve<CellMonthsResponse | null>(null);
+      [gistar, months] = await Promise.all([gistarP, monthsP]);
     } catch (err) {
       if (myToken !== this.token) return;
       clear(root);
@@ -75,7 +83,7 @@ export class SidePanel {
     root.append(
       el('p', {
         class: 'muted small',
-        text: `${windowLabel(sel.window)} · ${variableDef.label}`,
+        text: `${windowLabel(sel.window)} (${this.windows.rangeLabel(sel.window)}) · ${variableDef.label}`,
       }),
     );
 
@@ -95,16 +103,21 @@ export class SidePanel {
       root.append(this.statsBlock(gistar));
     }
 
-    root.append(
-      el('h3', { text: 'Comptes mensuels (observés)' }),
-      buildMonthlyChart(months.months, variableDef),
-    );
+    root.append(el('h3', { text: 'Comptes mensuels (observés)' }));
+    if (months) {
+      const monthEntries: MonthEntry[] = months.months;
+      root.append(buildMonthlyChart(monthEntries, variableDef));
+    } else {
+      root.append(
+        el('p', { class: 'muted small', text: 'Plage de dates indisponible pour cette fenêtre.' }),
+      );
+    }
 
     // Provenance: Gi* is a CALCULATED result; fall back to the months (OBSERVED)
     // provenance when the cell is outside the Gi* universe.
     if (gistar.hasData && gistar.provenance) {
       await this.provenance.renderFor(natureLabel('CALCULATED'), gistar.provenance);
-    } else if (months.provenance) {
+    } else if (months?.provenance) {
       await this.provenance.renderFor(natureLabel(months.nature), months.provenance);
     }
   }

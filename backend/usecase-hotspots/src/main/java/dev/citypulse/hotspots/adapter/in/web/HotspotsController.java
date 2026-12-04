@@ -6,6 +6,7 @@ import dev.citypulse.hotspots.application.GetCellMonthsUseCase;
 import dev.citypulse.hotspots.application.GetClustersUseCase;
 import dev.citypulse.hotspots.application.GetDataQualityUseCase;
 import dev.citypulse.hotspots.application.GetGistarRankingUseCase;
+import dev.citypulse.hotspots.application.GetWindowsUseCase;
 import dev.citypulse.hotspots.application.GistarRanking;
 import dev.citypulse.hotspots.domain.model.CellMonthRecord;
 import dev.citypulse.hotspots.domain.model.DataQualityReport;
@@ -40,15 +41,17 @@ public class HotspotsController {
     private final GetGistarRankingUseCase getGistarRanking;
     private final GetCellGistarUseCase getCellGistar;
     private final GetClustersUseCase getClusters;
+    private final GetWindowsUseCase getWindows;
 
     public HotspotsController(GetCellMonthsUseCase getCellMonths, GetDataQualityUseCase getDataQuality,
                               GetGistarRankingUseCase getGistarRanking, GetCellGistarUseCase getCellGistar,
-                              GetClustersUseCase getClusters) {
+                              GetClustersUseCase getClusters, GetWindowsUseCase getWindows) {
         this.getCellMonths = getCellMonths;
         this.getDataQuality = getDataQuality;
         this.getGistarRanking = getGistarRanking;
         this.getCellGistar = getCellGistar;
         this.getClusters = getClusters;
+        this.getWindows = getWindows;
     }
 
     @GetMapping("/cells/{cellId}/months")
@@ -296,5 +299,32 @@ public class HotspotsController {
                                 cl.provenance() == null ? null : cl.provenance().publishedAt())))
                 .toList();
         return ResponseEntity.ok(ClustersResponse.of(features));
+    }
+
+    @GetMapping("/windows")
+    @Operation(summary = "Resolved date range of each Gi* time window",
+               description = "The calendar range each named time_window covers (contract v1.2 G2), so a map "
+                       + "built from /gistar or /clusters can be labelled with the exact dates the Gi* job used. "
+                       + "Dates are first-of-month. Year windows span Jan–Dec of the year; 'last36m' is the 36 "
+                       + "months ending at the latest COMPLETE month of hotspots.month_completeness (inclusive), "
+                       + "so a partly loaded current month never enters it. 'last36m' has null from/to until a "
+                       + "completeness run is published.")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Resolved ranges for all five windows",
+        content = @Content(schema = @Schema(implementation = WindowsResponse.class),
+            examples = @ExampleObject(value = """
+                {
+                  "windows": [
+                    {"code": "last36m", "from": "2023-12-01", "to": "2026-11-01"},
+                    {"code": "2023", "from": "2023-01-01", "to": "2023-12-01"},
+                    {"code": "2024", "from": "2024-01-01", "to": "2024-12-01"},
+                    {"code": "2025", "from": "2025-01-01", "to": "2025-12-01"},
+                    {"code": "2026", "from": "2026-01-01", "to": "2026-12-01"}
+                  ]
+                }"""))))
+    public ResponseEntity<WindowsResponse> getWindows() {
+        List<WindowsResponse.Window> windows = getWindows.execute().stream()
+                .map(w -> new WindowsResponse.Window(w.code(), w.from(), w.to()))
+                .toList();
+        return ResponseEntity.ok(new WindowsResponse(windows));
     }
 }

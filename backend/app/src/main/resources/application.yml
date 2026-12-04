@@ -53,6 +53,11 @@ citypulse:
     alpha: ${HOTSPOTS_ALPHA:0.05}
     # Hard cap on the Gi* ranking page size; a larger ?limit is a 400.
     max-page-size: ${HOTSPOTS_MAX_PAGE_SIZE:500}
+    crashes:
+      # Per-cell crash list page size: default when ?limit is omitted, and the
+      # hard cap above which a ?limit is a 400.
+      default-limit: ${HOTSPOTS_CRASH_DEFAULT_LIMIT:500}
+      max-limit: ${HOTSPOTS_CRASH_MAX_LIMIT:2000}
   geo:
     max-cells: ${GEO_MAX_CELLS:5000}
     max-bbox-area-sq-deg: ${GEO_MAX_BBOX_AREA:0.5}

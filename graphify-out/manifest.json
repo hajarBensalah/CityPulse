@@ -186,14 +186,14 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "data-platform/spark/src/citypulse_spark/common/run.py": {
-    "mtime": 1796338331.9703126,
-    "seen": 1796339057.1385517,
+    "mtime": 1796340927.060392,
+    "seen": 1796343255.9468982,
     "ast_hash": "6bd0afe4292ec35e79856a3bea6b2baf",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/common/session.py": {
-    "mtime": 1796333624.3721137,
-    "seen": 1796336081.270407,
+    "mtime": 1796340927.0605729,
+    "seen": 1796343255.946902,
     "ast_hash": "a16119e4d0e15e0bfdcb363912be09fc",
     "semantic_hash": ""
   },
@@ -204,20 +204,20 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "data-platform/spark/src/citypulse_spark/jobs/clean_collisions.py": {
-    "mtime": 1796334078.8596835,
-    "seen": 1796336081.2706296,
+    "mtime": 1796340927.060823,
+    "seen": 1796343255.9470124,
     "ast_hash": "72705e9bdf8ab3f9a295bd728edff031",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/collisions.py": {
-    "mtime": 1796333655.8819673,
-    "seen": 1796336081.2706347,
+    "mtime": 1796340927.060943,
+    "seen": 1796343255.9470158,
     "ast_hash": "47d6c16854fac77207864de1a24941e4",
     "semantic_hash": ""
   },
   "data-platform/spark/src/citypulse_spark/jobs/db_smoke.py": {
-    "mtime": 1796330999.0168366,
-    "seen": 1796331816.5601099,
+    "mtime": 1796340927.0613294,
+    "seen": 1796343255.9470181,
     "ast_hash": "77759ef6a37fd786364d332640304c98",
     "semantic_hash": ""
   },
@@ -246,8 +246,8 @@
     "semantic_hash": "7d4dc6d02495fceb122378cdf656dd74"
   },
   "data-platform/spark/tests/test_clean_collisions.py": {
-    "mtime": 1796335810.1545007,
-    "seen": 1796336081.271426,
+    "mtime": 1796340927.0613294,
+    "seen": 1796343255.947505,
     "ast_hash": "42de12fb4bab8c410e91e12afb0ea795",
     "semantic_hash": ""
   },
@@ -258,8 +258,8 @@
     "semantic_hash": "72779d9b596eb0613cd917beaee7974f"
   },
   "data-platform/spark/tests/test_run.py": {
-    "mtime": 1796338363.2786446,
-    "seen": 1796339057.1395676,
+    "mtime": 1796340927.0619674,
+    "seen": 1796343255.947704,
     "ast_hash": "9ba3377255cb5f1492b3bd183896ea74",
     "semantic_hash": ""
   },
@@ -288,14 +288,14 @@
     "semantic_hash": "2ef56486c579e561bd317089297568be"
   },
   "contracts/db/hotspots-v1.md": {
-    "mtime": 1796338380.6093585,
-    "seen": 1796339057.1397877,
-    "ast_hash": "46dd89908f3f48eaf78a87f7f6c96fc4",
+    "mtime": 1796341783.2547374,
+    "seen": 1796343255.948044,
+    "ast_hash": "f010776ad1976968a2ad85c1495480c5",
     "semantic_hash": ""
   },
   "contracts/sources/nyc-collisions-h9gi.md": {
-    "mtime": 1796336042.5280669,
-    "seen": 1796336081.2721949,
+    "mtime": 1796340927.0599425,
+    "seen": 1796343255.9480474,
     "ast_hash": "d201a6f25576f49c798381662eeb4a6a",
     "semantic_hash": ""
   },
@@ -318,8 +318,8 @@
     "semantic_hash": ""
   },
   "docs/MIGRATION-FIX.md": {
-    "mtime": 1796333405.4186275,
-    "seen": 1796336081.2721977,
+    "mtime": 1796340927.0621722,
+    "seen": 1796343255.94805,
     "ast_hash": "80e690364b0617f00fe9c92867c28ad9",
     "semantic_hash": ""
   },
@@ -330,15 +330,33 @@
     "semantic_hash": ""
   },
   "data-platform/spark/tests/test_collisions.py": {
-    "mtime": 1796335810.1559992,
-    "seen": 1796336081.2714298,
+    "mtime": 1796340927.061727,
+    "seen": 1796343255.9475076,
     "ast_hash": "91944b0d44ef758510050a500807ee43",
     "semantic_hash": ""
   },
   "docs/WEEK4-GUIDE.md": {
-    "mtime": 1796338380.6103876,
-    "seen": 1796339057.140001,
+    "mtime": 1796340927.0623224,
+    "seen": 1796343255.9482808,
     "ast_hash": "9528d33d186846a7e09e40d8f4034127",
+    "semantic_hash": ""
+  },
+  "data-platform/spark/src/citypulse_spark/jobs/gistar.py": {
+    "mtime": 1796342635.9668458,
+    "seen": 1796343255.9470212,
+    "ast_hash": "fb51ec92f70f06a0b3bfba1263811a74",
+    "semantic_hash": ""
+  },
+  "data-platform/spark/tests/test_gistar.py": {
+    "mtime": 1796342444.5783749,
+    "seen": 1796343255.947606,
+    "ast_hash": "b5779b1a7e22f4a7c5d7622c74a3b66e",
+    "semantic_hash": ""
+  },
+  "docs/WEEK5-GUIDE.md": {
+    "mtime": 1796343232.4398518,
+    "seen": 1796343255.9482844,
+    "ast_hash": "c222d63371363778a027fadcaa3e1458",
     "semantic_hash": ""
   }
 }

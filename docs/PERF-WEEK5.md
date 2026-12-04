@@ -211,3 +211,55 @@ table where a scan is optimal. Worst cold query 33.5 ms, worst p95 35.3 ms — n
 query approaches the 300 ms budget, so no `V10` migration is proposed. The first
 lever if a future, larger dataset regresses the Gi* path is the `ref.h3_cell` PK
 probe per cell (already the cheapest join shape), not a new index.
+
+---
+
+## Cell-detail endpoints (crash_point, v1.3 — 2026-12-04)
+
+_Branch `feature/cell-crash-details`._ Two new reads back the cell-detail panel:
+`GET /cells/{id}/crashes` (GeoJSON points) and `GET /cells/{id}/summary`
+(aggregates + Gi* standing). Both go through one cached per-cell fetch.
+
+### Query shape
+
+The single DB query that both endpoints share is `find_crashes.sql`: all
+published crashes of one cell, newest first. It is served by the new V10 index
+`idx_crash_point_cell_date (cell_id, crash_date DESC)` — a single-cell index
+range scan, then four PK joins (`published_run`, `pipeline_run`,
+`source_snapshot`) of one row each, plus `ST_AsGeoJSON` per point:
+
+```
+Index Scan using idx_crash_point_cell_date on crash_point   (cell_id = $1)
+  -> Nested Loop  published_run_pkey / pipeline_run_pkey / source_snapshot_pkey (1 row each)
+```
+
+The result is cached by the live `run_id` (cache `cellCrashes`), so repeat
+clicks and the summary's reuse are in-process; all date/severity filtering,
+paging and aggregation (severity split, victims, top factors/streets, 24h/7d
+distributions) run in Java over that list. The summary additionally reuses the
+**already-cached** Gi* family (`GetCellGistarUseCase`) and the cheap
+`/windows` resolution — no extra heavy query.
+
+### Bound
+
+The per-cell list is small: in the Week-4 real data the **busiest** cell
+(`892a100d6bbffff`) holds 2,099 crashes over 128 months, and `crash_point` has
+one row per located crash — so the worst-case cached list is a few thousand
+rows, filtered/aggregated in microseconds. The index scan touches only the one
+cell's rows.
+
+### Measurement status
+
+The IT suite (`HotspotsCrashesIT`, 14 tests on Testcontainers) exercises both
+endpoints end-to-end on fixture data with sub-millisecond queries. A **real-data
+p95** (as for the other endpoints above) is **pending the first v1.3
+`collisions` publish** that writes `hotspots.crash_point` locally; given the
+single-cell index scan and the few-thousand-row bound, it is expected to land in
+the same low-single-digit-to-tens-of-ms range as `/cells/{id}/months`
+(p95 = 31 ms) — far under the 300 ms budget. Re-run `docs/perf/bench-week5.sh`
+with the two new paths after the publish to record the numbers here.
+
+### Index proposal
+
+**None beyond V10.** `idx_crash_point_cell_date` is created with the table (it is
+the access path for the only query) and `GiST(geom)` covers spatial/bbox use.

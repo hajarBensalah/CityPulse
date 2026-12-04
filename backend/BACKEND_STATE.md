@@ -50,6 +50,8 @@ DB access via `JdbcClient` with SQL files in `src/main/resources/sql/<module>/`.
 | `GET /api/v1/hotspots/cells/{cellId}/gistar?window&variable` | **(Week 5)** Gi* stats for one cell. Unknown cell → 404; known cell outside the Gi* universe → 200 `hasData:false` (null stats); scored cell → 200 with z/p, BH `significant`, `hotspot` (z>0 ∧ significant) and family `rank` |
 | `GET /api/v1/hotspots/clusters?window[&variable]` | **(Week 3)** Hotspot clusters as a GeoJSON FeatureCollection |
 | `GET /api/v1/hotspots/windows` | **(Week 5)** Resolved calendar range of each time window (contract v1.2 G2). Year windows = Jan–Dec (first-of-month); `last36m` = 36 months ending at the latest `COMPLETE` month of `month_completeness` (inclusive); `last36m` null/null until completeness is published |
+| `GET /api/v1/hotspots/cells/{cellId}/crashes?from&to&severity&limit` | **(v1.3)** The located crashes inside a cell as a GeoJSON FeatureCollection (points + properties), newest first; optional date/severity filters; `limit` default 500, max 2000; `total` = match count before the cap. 404 unknown cell, 400 malformed id / bad severity / bad limit, 200 empty when no match |
+| `GET /api/v1/hotspots/cells/{cellId}/summary?window&variable` | **(v1.3)** Rich per-cell summary over the window: totals, severity split, victim breakdown, top 5 factors, top 3 streets, hour-of-day (24) + weekday (7) distributions, NTA/borough, and the cell's Gi* standing for window+variable. `variable` defaults to `n_fatal`. 404 unknown cell, 400 bad window/variable |
 
 ### `usecase-hotspots` → `geo` sub-package — reference geography **(Week 3)**
 | Endpoint | Purpose |
@@ -76,8 +78,9 @@ All surfaced as `citypulse.*` keys in `application.yml`.
   raw in the DB; Benjamini-Hochberg runs over the full `(window, variable)`
   family in `BenjaminiHochberg` / `GetGistarRankingUseCase`.
 - **GeoJSON** is produced by `ST_AsGeoJSON` and embedded via `@JsonRawValue`.
-- **Published reads are cached by run_id (Week 5):** the Gi* family and cluster
-  reads are cached (`ConcurrentMapCacheManager`) keyed by the live
+- **Published reads are cached by run_id (Week 5):** the Gi* family, cluster and
+  (v1.3) per-cell crash reads are cached (`ConcurrentMapCacheManager`:
+  `gistarFamily`, `clusterList`, `cellCrashes`) keyed by the live
   `ops.published_run.run_id` for the table. A new `ops.publish()` rewrites that
   run_id, so the key changes and stale entries are never served — no explicit
   eviction. Implemented in the outbound adapters (`@Cacheable` + `@Lazy`
@@ -111,7 +114,11 @@ All surfaced as `citypulse.*` keys in `application.yml`.
 
 ## Flyway migrations
 V1 schemas/roles · V2 ref · V3 ops · V4 hotspots · V5 staging · V6 indexes ·
-V7 `ops.publish()` · V8 grants.
+V7 `ops.publish()` · V8 grants · V9 publish-revoke + `cluster.variable` ·
+**V10 `crash_point`** (v1.3: `hotspots.crash_point` + `staging.crash_point`,
+`idx_crash_point_cell_date (cell_id, crash_date DESC)` + `GiST(geom)`, the
+`published_run` CHECK gains `hotspots.crash_point`, grants, and `ops.publish`
+re-created to publish `crash_point` with whole-month replace).
 
 > **Week-3 change:** the `origin/Data-Dev` merge introduced a **duplicate V8**
 > (`V8__grid_seed_publish_grant.sql`) that broke Flyway startup
@@ -308,3 +315,38 @@ tests; +4 `GetWindowsUseCaseTest`, +2 `HotspotsEndpointIT`, +2
    24.6 ms, worst cold query 33.5 ms (dense 7,621-cell family, index-served by
    V6 `idx_cell_gistar_window_var`). Nothing near the 300 ms budget, so no index
    and no migration proposed. See `docs/PERF-WEEK5.md`.
+
+## DECISIONS TAKEN (Cell crash details — v1.3)
+
+Branch `feature/cell-crash-details`. Adds `hotspots.crash_point` (V10) and two
+read endpoints. `mvn verify` green locally (app module ITs: `HotspotsCrashesIT`
++14; all pre-existing ITs still green — GeoEndpointIT 18, HotspotsAnalyticsIT 18,
+HotspotsGistarRealisticIT 15, etc.).
+
+1. **crash_point is published in the SAME `ops.publish` as the facts, by the
+   `collisions` job.** One run, one atomic swap: a cell's points and its monthly
+   counts share a `run_id` and can never disagree. The invariant
+   `count(crash_point) per (cell, month) = n_fatal + n_injury + n_no_injury` is
+   held by construction and tested in the Spark suite. Rejected a separate
+   `crash_point` job (second run_id could drift).
+2. **One per-cell fetch, cached by run_id, filtered in Java.**
+   `find_crashes.sql` returns the cell's whole published history (newest first,
+   index `idx_crash_point_cell_date`); the `cellCrashes` cache is keyed by the
+   live run_id so a republish invalidates implicitly. The `/crashes` date/
+   severity/limit filtering and the `/summary` aggregation (severity split,
+   victims, top factors/streets, 24h/7d, Gi* standing) run in the application
+   layer — business logic stays out of SQL, per the standing invariant. Rejected
+   per-filter SQL + COUNT round-trips (more DB load, no caching reuse).
+3. **Three-state semantics mirror the existing cells endpoints.** 404 for an
+   unknown cell id, 400 for a malformed id / bad severity / bad window-variable /
+   limit outside 1..2000, and 200 with zero data for a valid cell with no match
+   (not an error). `limit` cap via new config `citypulse.hotspots.crashes.
+   {default-limit:500, max-limit:2000}`.
+4. **Summary reuses `GetCellGistarUseCase`** for the Gi* standing, so the panel
+   and the map share one Benjamini-Hochberg correction and one `gistarFamily`
+   cache entry — the Gi* block can never disagree with `/gistar`.
+5. **Perf: real-data p95 pending the v1.3 publish.** The query is a single-cell
+   index scan over a few-thousand-row-max list; expected well under the 300 ms
+   budget (like `/cells/{id}/months`, p95 31 ms). Documented in
+   `docs/PERF-WEEK5.md` with the measurement plan; ITs already exercise the paths
+   sub-ms on fixtures.

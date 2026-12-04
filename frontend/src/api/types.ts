@@ -146,6 +146,98 @@ export interface WindowsResponse {
   windows: WindowRangeDto[];
 }
 
+// ---- GET /api/v1/hotspots/cells/{cellId}/crashes (GeoJSON points) ------
+
+/** One crash's severity class (mutually exclusive, same rule as the facts). */
+export type Severity = 'fatal' | 'injury' | 'no_injury';
+
+export interface CrashProperties {
+  collisionId: number;
+  crashDate: string; // ISO date
+  crashTime: string | null; // HH:mm:ss, null if the source had none
+  severity: Severity;
+  nKilled: number;
+  nInjured: number;
+  nPedInjured: number;
+  nCycInjured: number;
+  nMotoInjured: number;
+  onStreet: string | null;
+  crossStreet: string | null;
+  factor1: string | null;
+  vehicleType1: string | null;
+}
+
+export interface CrashFeature {
+  type: 'Feature';
+  geometry: GeoJsonGeometry; // Point
+  properties: CrashProperties;
+}
+
+export interface CellCrashesResponse {
+  type: 'FeatureCollection';
+  cellId: string;
+  total: number; // matches the filters before the page cap
+  returned: number; // features in this response (<= limit)
+  limit: number;
+  provenance: Provenance | null;
+  features: CrashFeature[];
+}
+
+// ---- GET /api/v1/hotspots/cells/{cellId}/summary -----------------------
+
+export interface SeveritySplit {
+  fatal: number;
+  injury: number;
+  noInjury: number;
+}
+
+export interface VictimsBreakdown {
+  killed: number;
+  injured: number;
+  pedInjured: number;
+  cycInjured: number;
+  motoInjured: number;
+}
+
+export interface LabelCount {
+  label: string;
+  count: number;
+}
+
+export interface CellSummaryGistar {
+  hasData: boolean;
+  zScore: number | null;
+  pValue: number | null;
+  significant: boolean | null;
+  hotspot: boolean | null;
+  rank: number | null;
+  totalTests: number;
+  alpha: number;
+}
+
+export interface CellSummaryResponse {
+  cellId: string;
+  window: TimeWindowCode;
+  variable: VariableCode;
+  from: string | null;
+  to: string | null;
+  rangeResolved: boolean;
+  ntaCode: string | null;
+  ntaName: string | null;
+  borough: string | null;
+  totalCrashes: number;
+  severity: SeveritySplit;
+  victims: VictimsBreakdown;
+  topFactors: LabelCount[];
+  topStreets: LabelCount[];
+  /** 24 buckets, index 0..23 = hour of day. */
+  hourOfDay: number[];
+  /** 7 buckets, index 0=Monday .. 6=Sunday. */
+  weekday: number[];
+  gistar: CellSummaryGistar;
+  provenance: Provenance | null;
+}
+
 // ---- GET /api/v1/geo/cells/{cellId} ------------------------------------
 
 export interface CellResponse {

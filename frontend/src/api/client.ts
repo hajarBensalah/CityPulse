@@ -7,15 +7,18 @@
  * network / server) and show the right French message.
  */
 import type {
+  CellCrashesResponse,
   CellGistarResponse,
   CellMonthsResponse,
   CellResponse,
+  CellSummaryResponse,
   ClustersResponse,
   FreshnessResponse,
   GistarLayerResponse,
   GistarResponse,
   PipelineRunSummary,
   ProblemDetail,
+  Severity,
   TimeWindowCode,
   VariableCode,
   WindowsResponse,
@@ -103,6 +106,20 @@ export interface ApiClient {
     to: string;
     signal?: AbortSignal;
   }): Promise<CellMonthsResponse>;
+  getCellCrashes(args: {
+    cellId: string;
+    from?: string;
+    to?: string;
+    severity?: Severity;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<CellCrashesResponse>;
+  getCellSummary(args: {
+    cellId: string;
+    window: TimeWindowCode;
+    variable: VariableCode;
+    signal?: AbortSignal;
+  }): Promise<CellSummaryResponse>;
   getClusters(args: {
     window: TimeWindowCode;
     variable?: VariableCode;
@@ -140,6 +157,18 @@ export const api: ApiClient = {
   getCellMonths: ({ cellId, from, to, signal }) =>
     request<CellMonthsResponse>(
       `${base}/hotspots/cells/${encodeURIComponent(cellId)}/months${qs({ from, to })}`,
+      signal,
+    ),
+
+  getCellCrashes: ({ cellId, from, to, severity, limit, signal }) =>
+    request<CellCrashesResponse>(
+      `${base}/hotspots/cells/${encodeURIComponent(cellId)}/crashes${qs({ from, to, severity, limit })}`,
+      signal,
+    ),
+
+  getCellSummary: ({ cellId, window, variable, signal }) =>
+    request<CellSummaryResponse>(
+      `${base}/hotspots/cells/${encodeURIComponent(cellId)}/summary${qs({ window, variable })}`,
       signal,
     ),
 

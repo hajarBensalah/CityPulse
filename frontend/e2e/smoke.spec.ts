@@ -63,3 +63,59 @@ test('loads the hotspots map shell and the hotspot layer', async ({ page }) => {
 
   expect(errors, `page errors: ${errors.join('; ')}`).toHaveLength(0);
 });
+
+test('clicking a hotspot cell opens the detail panel and draws its crashes', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  await page.goto('/');
+
+  // Wait for the ranking to have rows (the family loaded).
+  const firstRank = page.locator('#ranking .rank-row').first();
+  await expect(firstRank).toBeVisible({ timeout: 15_000 });
+
+  // Clicking a ranked (hotspot) cell flies to it and opens the panel.
+  await firstRank.click();
+
+  const panel = page.locator('#panel');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.panel-header')).toBeVisible();
+
+  // The panel resolves to a cell detail (test seam set once showCell finishes).
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(
+          () =>
+            (
+              globalThis as typeof globalThis & {
+                __cityPulseCell?: { cellId: string; crashesTotal: number; crashesDrawn: number };
+              }
+            ).__cityPulseCell,
+        ),
+      { timeout: 15_000 },
+    )
+    .not.toBeUndefined();
+
+  const cell = await page.evaluate(
+    () =>
+      (
+        globalThis as typeof globalThis & {
+          __cityPulseCell?: { cellId: string; crashesTotal: number; crashesDrawn: number };
+        }
+      ).__cityPulseCell,
+  );
+
+  // On real data a top hotspot cell has located crashes; the points layer must
+  // then have received features and the panel shows the key-figures section.
+  if ((cell?.crashesTotal ?? 0) > 0) {
+    expect(cell?.crashesDrawn ?? 0).toBeGreaterThan(0);
+    await expect(panel.getByRole('heading', { name: 'Chiffres clés' })).toBeVisible();
+  }
+
+  // Esc closes the panel again.
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+
+  expect(errors, `page errors: ${errors.join('; ')}`).toHaveLength(0);
+});

@@ -8,8 +8,8 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * In-process caching for published, read-only analytics. Each cache is keyed by
- * the live published run_id (see the Gi*/cluster adapters), so a new
- * {@code ops.publish()} changes the key and old entries are never served — no
+ * the live published run_id (see the Gistar / cluster adapters), so a new
+ * {@code ops.publish()} changes the key and old entries are never served: no
  * explicit eviction is needed.
  */
 @Configuration

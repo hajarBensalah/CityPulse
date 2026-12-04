@@ -86,6 +86,69 @@ class HotspotsAnalyticsIT extends BaseIntegrationTest {
                 .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    // ── GET /api/v1/hotspots/cells/{cellId}/gistar ──────────────────────────
+
+    @Test
+    void cellGistar_scoredCell_returnsStatsRankAndHotspot() {
+        ResponseEntity<String> r = get(
+                "/api/v1/hotspots/cells/892a100d67bffff/gistar?window=last36m&variable=n_fatal");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody())
+                .contains("\"hasData\":true")
+                .contains("\"cellId\":\"892a100d67bffff\"")
+                .contains("\"totalTests\":4")
+                .contains("\"rank\":1")
+                .contains("\"significant\":true")
+                .contains("\"hotspot\":true")
+                .contains("\"provenance\"");
+    }
+
+    @Test
+    void cellGistar_knownCellOutsideUniverse_returns200WithNoData() {
+        // Harbor cell exists in ref.h3_cell but has no cell_gistar row.
+        ResponseEntity<String> r = get(
+                "/api/v1/hotspots/cells/892a1072800ffff/gistar?window=last36m&variable=n_fatal");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody())
+                .contains("\"hasData\":false")
+                .contains("\"zScore\":null")
+                .contains("\"significant\":null")
+                .contains("\"hotspot\":null");
+    }
+
+    @Test
+    void cellGistar_unknownCell_returns404() {
+        ResponseEntity<String> r = get(
+                "/api/v1/hotspots/cells/892afffffffffff/gistar?window=last36m&variable=n_fatal");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void cellGistar_badCellIdFormat_returns400() {
+        ResponseEntity<String> r = get(
+                "/api/v1/hotspots/cells/NOTACELL/gistar?window=last36m&variable=n_fatal");
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    // ── Caching keyed by published run_id ────────────────────────────────────
+
+    @Test
+    void gistar_republish_invalidatesCache() {
+        // First read warms the cache under the original published run_id.
+        ResponseEntity<String> first = get("/api/v1/hotspots/gistar?window=last36m&variable=n_fatal");
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(first.getBody()).doesNotContain("9.9");
+
+        // A new publish rewrites ops.published_run.run_id (the cache key).
+        loadFixture("fixtures/hotspots_gistar_republish.sql");
+
+        ResponseEntity<String> second = get("/api/v1/hotspots/gistar?window=last36m&variable=n_fatal");
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(second.getBody())
+                .contains("9.9")                 // fresh value served, not the cached one
+                .contains("\"totalTests\":4");
+    }
+
     // ── GET /api/v1/hotspots/clusters ───────────────────────────────────────
 
     @Test

@@ -13,6 +13,11 @@ import dev.citypulse.kernel.DataNature;
 import dev.citypulse.kernel.Month;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -48,10 +53,37 @@ public class HotspotsController {
 
     @GetMapping("/cells/{cellId}/months")
     @Operation(summary = "Monthly counts for one H3 cell",
-               description = "Returns raw crash counts per month for one H3 cell. Nature=OBSERVED. No scoring.")
+               description = "Raw monthly crash counts for one H3 cell over an inclusive [from, to] month "
+                       + "range (Nature=OBSERVED, no scoring). The facts are sparse: months with no crash in "
+                       + "the cell are omitted, not returned as zero. An unknown but well-formed cell id yields "
+                       + "200 with an empty 'months' array and null provenance; a malformed id is 400. "
+                       + "Example: /api/v1/hotspots/cells/892a100d6bbffff/months?from=2024-01-01&to=2026-12-01")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Monthly counts (possibly empty)",
+            content = @Content(schema = @Schema(implementation = CellMonthsResponse.class),
+                examples = @ExampleObject(value = """
+                    {
+                      "cellId": "892a100d6bbffff",
+                      "nature": "OBSERVED",
+                      "provenance": {"runId": "cf31dd0e-37fa-4e5b-be2b-4307c4ac9799",
+                                     "publishedAt": "2026-12-04T09:20:30.346264Z", "dataAsOf": "2026-11-30"},
+                      "months": [
+                        {"month": "2026-09-01", "nFatal": 0, "nInjury": 4, "nNoInjury": 13, "nCyclistHurt": 1},
+                        {"month": "2026-10-01", "nFatal": 1, "nInjury": 3, "nNoInjury": 10, "nCyclistHurt": 0}
+                      ]
+                    }"""))),
+        @ApiResponse(responseCode = "400", description = "Malformed cell id or non-ISO date (RFC 9457 ProblemDetail)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Invalid Cell ID", "status": 400,
+                 "detail": "Cell id must be 15 lowercase hex chars: NOTACELL"}""")))
+    })
     public ResponseEntity<CellMonthsResponse> getCellMonths(
+            @Parameter(description = "Lowercase H3 res-9 cell id (15 hex chars)", example = "892a100d6bbffff")
             @PathVariable String cellId,
+            @Parameter(description = "First month in range, inclusive (ISO date, any day; truncated to month)",
+                       example = "2024-01-01")
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @Parameter(description = "Last month in range, inclusive (ISO date)", example = "2026-12-01")
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
 
         List<CellMonthRecord> records = getCellMonths.execute(cellId, Month.parse(from.toString()), Month.parse(to.toString()));
@@ -68,8 +100,33 @@ public class HotspotsController {
 
     @GetMapping("/data-quality")
     @Operation(summary = "Data quality report",
-               description = "Unlocated crash share per borough/month and month completeness flags.")
+               description = "Unlocated-crash share per borough/month plus month-completeness flags. "
+                       + "'unlocatedShare' = nUnlocated / nTotal (0 when nTotal is 0). Completeness "
+                       + "'status' is COMPLETE or INCOMPLETE_MONTH (n_crashes < baseline_median * 0.5). "
+                       + "The optional 'borough' filter (case-sensitive, matches the stored value incl. "
+                       + "UNKNOWN) narrows the unlocated rows only; completeness is grid-wide. "
+                       + "Example: /api/v1/hotspots/data-quality?borough=BROOKLYN")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Unlocated shares and completeness flags",
+            content = @Content(schema = @Schema(implementation = DataQualityResponse.class),
+                examples = @ExampleObject(value = """
+                    {
+                      "borough": "BROOKLYN",
+                      "provenance": {"runId": "cf31dd0e-37fa-4e5b-be2b-4307c4ac9799",
+                                     "publishedAt": "2026-12-04T09:20:30.346264Z", "dataAsOf": "2026-11-30"},
+                      "unlocatedMonths": [
+                        {"borough": "BROOKLYN", "month": "2026-10-01", "nUnlocated": 18, "nTotal": 940,
+                         "unlocatedShare": 0.019}
+                      ],
+                      "monthCompleteness": [
+                        {"month": "2026-10-01", "nCrashes": 8200, "baselineMedian": 9000.0, "status": "COMPLETE"},
+                        {"month": "2026-11-01", "nCrashes": 300, "baselineMedian": 9000.0, "status": "INCOMPLETE_MONTH"}
+                      ]
+                    }""")))
+    })
     public ResponseEntity<DataQualityResponse> getDataQuality(
+            @Parameter(description = "Borough filter (MANHATTAN, BROOKLYN, QUEENS, BRONX, STATEN ISLAND, UNKNOWN)",
+                       example = "BROOKLYN")
             @RequestParam(required = false) String borough) {
 
         DataQualityReport report = getDataQuality.execute(borough);
@@ -93,8 +150,33 @@ public class HotspotsController {
                description = "Getis-Ord Gi* cells for a (window, variable) family, ranked by z-score "
                        + "descending (cellId breaks ties). Benjamini-Hochberg FDR correction is applied over "
                        + "the whole family at citypulse.hotspots.alpha (default 0.05); 'significant' reflects "
-                       + "the corrected result and 'totalTests' is the family size. Optional borough filter and "
-                       + "limit (default 100). Example: /api/v1/hotspots/gistar?window=last36m&variable=n_fatal&limit=50")
+                       + "the corrected result and 'totalTests' is the family size. Optional borough filter "
+                       + "(applied after correction, so 'totalTests' is unchanged) and 'limit' (default 100, "
+                       + "max citypulse.hotspots.max-page-size=500; a larger limit or a non-positive one is a "
+                       + "400). Example: /api/v1/hotspots/gistar?window=last36m&variable=n_fatal&limit=50")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Ranked cells for the family (may be empty)",
+            content = @Content(schema = @Schema(implementation = GistarResponse.class),
+                examples = @ExampleObject(name = "last36m / n_fatal (dev-seed)", value = """
+                    {
+                      "window": "last36m", "variable": "n_fatal", "alpha": 0.05, "totalTests": 15,
+                      "provenance": {"runId": "b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1",
+                                     "publishedAt": "2026-12-04T09:38:45.962597Z", "dataAsOf": "2026-11-19"},
+                      "cells": [
+                        {"cellId": "892a100ded7ffff", "borough": "BROOKLYN", "zScore": 3.6,
+                         "pValue": 0.000318, "significant": true,  "rank": 1},
+                        {"cellId": "892a100d16fffff", "borough": "BROOKLYN", "zScore": 3.1,
+                         "pValue": 0.001936, "significant": true,  "rank": 2},
+                        {"cellId": "892a100dec7ffff", "borough": "BROOKLYN", "zScore": -0.8,
+                         "pValue": 0.423711, "significant": false, "rank": 15}
+                      ]
+                    }"""))),
+        @ApiResponse(responseCode = "400",
+            description = "Unknown window/variable/borough, or limit outside 1..max (RFC 9457 ProblemDetail)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Bad Request", "status": 400,
+                 "detail": "limit 999 exceeds the maximum page size of 500."}""")))
+    })
     public ResponseEntity<GistarResponse> getGistar(
             @Parameter(description = "Time window code", example = "last36m")
             @RequestParam String window,
@@ -123,7 +205,35 @@ public class HotspotsController {
                        + "a successful answer, not a missing resource; (3) a scored cell → 200 with "
                        + "hasData=true, z-score, raw p-value, the family-wide Benjamini-Hochberg 'significant' "
                        + "flag, 'hotspot' (z>0 AND significant) and 'rank' over the full family. "
-                       + "Example: /api/v1/hotspots/cells/892a100d67bffff/gistar?window=last36m&variable=n_fatal")
+                       + "Example: /api/v1/hotspots/cells/892a100ded7ffff/gistar?window=last36m&variable=n_fatal")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Scored cell, or a known cell outside the Gi* universe",
+            content = @Content(schema = @Schema(implementation = CellGistarResponse.class),
+                examples = {
+                    @ExampleObject(name = "Scored hotspot (hasData=true)", value = """
+                        {
+                          "cellId": "892a100ded7ffff", "window": "last36m", "variable": "n_fatal",
+                          "hasData": true, "alpha": 0.05, "totalTests": 15, "zScore": 3.6,
+                          "pValue": 0.000318, "significant": true, "hotspot": true, "rank": 1,
+                          "provenance": {"runId": "b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1",
+                                         "publishedAt": "2026-12-04T09:38:45.962597Z", "dataAsOf": "2026-11-19"}
+                        }"""),
+                    @ExampleObject(name = "Known cell, outside universe (hasData=false)", value = """
+                        {
+                          "cellId": "892a1075613ffff", "window": "last36m", "variable": "n_fatal",
+                          "hasData": false, "alpha": 0.05, "totalTests": 15, "zScore": null,
+                          "pValue": null, "significant": null, "hotspot": null, "rank": null,
+                          "provenance": null
+                        }""")})),
+        @ApiResponse(responseCode = "404", description = "Unknown cell id (not in ref.h3_cell)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Cell Not Found", "status": 404,
+                 "detail": "Cell not found: 892afffffffffff"}"""))),
+        @ApiResponse(responseCode = "400", description = "Malformed cell id or unknown window/variable",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Invalid Cell ID", "status": 400,
+                 "detail": "Cell id must be 15 lowercase hex chars: NOTACELL"}""")))
+    })
     public ResponseEntity<CellGistarResponse> getCellGistar(
             @PathVariable String cellId,
             @Parameter(description = "Time window code", example = "last36m")
@@ -143,8 +253,34 @@ public class HotspotsController {
                        + "GeoJSON FeatureCollection ordered by cell count descending. The optional 'variable' "
                        + "param narrows to one outcome (n_fatal, n_injury, n_no_injury, n_cyclist_hurt); omit it "
                        + "to return every variable (contract v1.1 / V9 gave hotspots.cluster a variable "
-                       + "dimension). An invalid variable is a 400. "
-                       + "Example: /api/v1/hotspots/clusters?window=last36m&variable=n_fatal")
+                       + "dimension). An invalid variable is a 400. Each feature's geometry is the raw "
+                       + "GeoJSON union of the cluster's cells; properties carry the cluster_id "
+                       + "(sha256('<window>|<variable>|<sorted cell_ids>')[:16]), timeWindow, variable, nCells "
+                       + "and provenance. Example: /api/v1/hotspots/clusters?window=last36m&variable=n_fatal")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "GeoJSON FeatureCollection (features may be empty)",
+            content = @Content(schema = @Schema(implementation = ClustersResponse.class),
+                examples = @ExampleObject(name = "last36m / n_fatal (dev-seed)", value = """
+                    {
+                      "type": "FeatureCollection",
+                      "features": [
+                        {
+                          "type": "Feature",
+                          "geometry": {"type": "MultiPolygon", "coordinates": [[[[-73.95,40.71],[-73.94,40.71],
+                                       [-73.94,40.72],[-73.95,40.72],[-73.95,40.71]]]]},
+                          "properties": {
+                            "clusterId": "9f70c7fabc2b2c64", "timeWindow": "last36m", "variable": "n_fatal",
+                            "nCells": 4, "runId": "b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1",
+                            "publishedAt": "2026-12-04T09:38:45.962597Z"
+                          }
+                        }
+                      ]
+                    }"""))),
+        @ApiResponse(responseCode = "400", description = "Unknown window or variable (RFC 9457 ProblemDetail)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Bad Request", "status": 400,
+                 "detail": "Unknown variable: n_bogus"}""")))
+    })
     public ResponseEntity<ClustersResponse> getClusters(
             @Parameter(description = "Time window code", example = "last36m")
             @RequestParam String window,

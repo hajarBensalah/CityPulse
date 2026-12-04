@@ -26,5 +26,5 @@ data-platform/*.md
 # Logs
 *.log
 
-# Graphify generated cache
-graphify-out/cache/
+# Graphify generated output (code-graph tooling artifacts, not source)
+graphify-out/

@@ -137,4 +137,32 @@ class HotspotsEndpointIT extends BaseIntegrationTest {
         // The fixture has 2026-10-01 as INCOMPLETE_MONTH
         assertThat(body).contains("INCOMPLETE_MONTH");
     }
+
+    // ── GET /api/v1/hotspots/windows (contract v1.2 G2) ─────────────────────
+
+    @Test
+    void getWindows_yearWindows_spanJanToDec() {
+        ResponseEntity<String> response = restTemplate.getForEntity(
+                baseUrl() + "/api/v1/hotspots/windows", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body)
+                .contains("{\"code\":\"2024\",\"from\":\"2024-01-01\",\"to\":\"2024-12-01\"}")
+                .contains("{\"code\":\"2026\",\"from\":\"2026-01-01\",\"to\":\"2026-12-01\"}");
+    }
+
+    @Test
+    void getWindows_last36m_endsAtLatestCompleteMonth_excludingIncomplete() {
+        // The fixture's latest COMPLETE month is 2026-09 (2026-10 is INCOMPLETE_MONTH),
+        // so last36m must be 2023-10-01 .. 2026-09-01 and must not end at 2026-10.
+        ResponseEntity<String> response = restTemplate.getForEntity(
+                baseUrl() + "/api/v1/hotspots/windows", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body).contains("{\"code\":\"last36m\",\"from\":\"2023-10-01\",\"to\":\"2026-09-01\"}");
+    }
 }

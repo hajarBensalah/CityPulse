@@ -13,9 +13,15 @@ read-only Spring Boot backend (`../backend`) over its documented REST API.
 - **Map** (open OSM basemap, no key): Gi* cells coloured by z-score, hotspot
   cells (BH-significant ∧ z>0) outlined, clusters drawn as dashed outlines.
 - **Controls**: time-window (5) and variable (4) selectors that reload layers.
-- **Cell click** → side panel with Gi* stats, Benjamini-Hochberg significance,
-  rank, and a monthly-counts chart. A cell outside the Gi* universe shows
-  "hors univers d’analyse" (`hasData:false`). Cluster click → size + cells.
+- **Cell click** → the map zooms to the cell and draws **its crashes as points
+  coloured by severity** (clustered at low zoom; point click → popup with date,
+  time, streets, victims, factor, vehicle), and a **rich French side panel**
+  opens: NTA/borough header, Gi\* status with a plain-language sentence, key
+  figures, severity bar, hour-of-day + weekday mini-charts, top factors/streets,
+  monthly trend and data date. A **severity filter** re-draws the points; **Esc**
+  / close clears them. A cell outside the Gi* universe shows "hors univers
+  d’analyse". Cluster click → size + cells. See
+  [`docs/FEATURE-CELL-DETAILS.md`](../docs/FEATURE-CELL-DETAILS.md).
 - **Provenance bar** (always visible): nature (OBSERVÉ/CALCULÉ), method_version,
   run_id, data_as_of, grid version, and a **data-age badge**.
 - **Ranking** of top hotspot cells, paginated, click to fly to the cell.
@@ -63,8 +69,8 @@ For the Playwright smoke test the first time:
 ```
 src/
   api/        types.ts (contract mirror) · client.ts (typed fetch + ApiError)
-  domain/     windows · variables · format (pure, unit-tested) · gistar (h3-js → GeoJSON + colour scale)
-  ui/         map (MapLibre) · controls · ranking · sidePanel · provenance · chart (SVG) · state · dom · feedback
+  domain/     windows · variables · format · gistar (h3-js → GeoJSON) · crashes (severity palette + popup helpers) — pure, unit-tested
+  ui/         map (MapLibre: Gi* + clustered crash points) · controls · ranking · sidePanel (rich cell detail) · provenance · chart (SVG) · state · dom · feedback
   main.ts     wires the store → data loading → map/ranking/provenance
 ```
 

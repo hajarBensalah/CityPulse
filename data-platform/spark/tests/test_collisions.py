@@ -53,7 +53,8 @@ def _crash(month=JAN, borough="BROOKLYN", point=P1, status="LOCATED", injured=0,
     if crash_datetime is None:
         crash_datetime = datetime(month.year, month.month, 1, 12, 30, 0)
     if collision_id is None:
-        collision_id = next(_CID)
+        # Source IDs are 32-char hex hashes (TEXT), not numbers; mimic that here.
+        collision_id = f"{next(_CID):032x}"
     return Row(collision_id=collision_id, month=month, crash_datetime=crash_datetime,
                borough=borough, longitude=lon, latitude=lat, location_status=status,
                persons_injured=injured, persons_killed=killed,
@@ -63,7 +64,7 @@ def _crash(month=JAN, borough="BROOKLYN", point=P1, status="LOCATED", injured=0,
 
 
 SCHEMA = (
-    "collision_id bigint, month date, crash_datetime timestamp, borough string, "
+    "collision_id string, month date, crash_datetime timestamp, borough string, "
     "longitude double, latitude double, location_status string, "
     "persons_injured int, persons_killed int, "
     "pedestrians_injured int, cyclist_injured int, cyclist_killed int, motorist_injured int, "

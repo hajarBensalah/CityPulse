@@ -17,7 +17,7 @@
 
 -- 1. Target table --------------------------------------------------
 CREATE TABLE hotspots.crash_point (
-    collision_id   BIGINT                NOT NULL,
+    collision_id   TEXT                  NOT NULL,
     cell_id        TEXT                  NOT NULL REFERENCES ref.h3_cell (cell_id),
     crash_date     DATE                  NOT NULL,
     crash_time     TIME,
@@ -53,7 +53,7 @@ CREATE INDEX idx_crash_point_geom      ON hotspots.crash_point USING GIST (geom)
 -- (stringtype=unspecified), so Postgres casts it to TIME on insert, exactly as
 -- geom (hex EWKB) and run_id (uuid) are cast elsewhere.
 CREATE UNLOGGED TABLE staging.crash_point (
-    collision_id   BIGINT,
+    collision_id   TEXT,
     cell_id        TEXT,
     crash_date     DATE,
     crash_time     TIME,

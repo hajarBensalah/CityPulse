@@ -1,12 +1,15 @@
 import { api } from '../api/client';
 import type { FreshnessResponse, PipelineRunSummary, Provenance } from '../api/types';
 import { dataAge, formatDate, formatInstant } from '../domain/format';
+import { fr } from '../i18n/fr';
 import { el, clear, mustGet } from './dom';
 import { errorMessage, toast } from './feedback';
 
+const t = fr.about;
+
 /**
- * The always-visible provenance bar: nature, method_version, run_id, data_as_of
- * and a data-age badge.
+ * The always-visible provenance bar: data_as_of and a data-age badge, with
+ * nature, method_version, run_id and publication time in an "À propos" popover.
  *
  * `method_version` is NOT in the per-endpoint provenance block; it lives on
  * ops.pipeline_run, exposed by /platform/runs. We fetch the runs once and map
@@ -50,20 +53,25 @@ export class ProvenanceBar {
     }
   }
 
+  /** methodVersion of a pipeline run, or '—' when unknown. */
+  async methodVersion(runId: string | undefined): Promise<string> {
+    if (!runId) return '—';
+    try {
+      return (await this.runsById()).get(runId)?.methodVersion ?? '—';
+    } catch {
+      return '—';
+    }
+  }
+
   /** Render the base freshness row (no cell selected yet). */
   private async renderBase(): Promise<void> {
     const fresh = await this.freshness();
     const collisions = fresh.sources.find((s) => s.source.includes('collisions'));
     const grid = fresh.grid[0];
-    const asOf = collisions?.dataAsOf ?? null;
-    const root = mustGet('provenance');
-    clear(root);
-    root.append(
-      kv('Source', collisions ? collisions.source : '—'),
-      kv('Données au', formatDate(asOf)),
-      ageBadge(asOf),
-      kv('Grille', grid ? grid.gridVersion : '—'),
-    );
+    this.render(collisions?.dataAsOf ?? null, [
+      kv(t.source, collisions ? collisions.source : '—'),
+      kv(t.grid, grid ? grid.gridVersion : '—'),
+    ]);
   }
 
   /**
@@ -71,28 +79,33 @@ export class ProvenanceBar {
    * enriched with method_version from the matching pipeline run.
    */
   async renderFor(nature: string, prov: Provenance | null): Promise<void> {
-    const root = mustGet('provenance');
-    clear(root);
     if (!prov) {
-      root.append(
-        kv('Nature', nature),
-        el('span', { class: 'prov-muted', text: 'aucune provenance' }),
-      );
+      this.render(null, [
+        kv(t.nature, nature),
+        el('span', { class: 'prov-muted', text: t.noProvenance }),
+      ]);
       return;
     }
-    let methodVersion = '—';
-    try {
-      methodVersion = (await this.runsById()).get(prov.runId)?.methodVersion ?? '—';
-    } catch {
-      /* keep placeholder */
-    }
-    root.append(
+    const methodVersion = await this.methodVersion(prov.runId);
+    this.render(prov.dataAsOf, [
       natureBadge(nature),
-      kv('Méthode', methodVersion),
-      kv('Run', shortId(prov.runId)),
-      kv('Publié', formatInstant(prov.publishedAt)),
-      kv('Données au', formatDate(prov.dataAsOf)),
-      ageBadge(prov.dataAsOf),
+      kv(t.method, methodVersion),
+      kv(t.run, shortId(prov.runId)),
+      kv(t.published, formatInstant(prov.publishedAt)),
+    ]);
+  }
+
+  /** Visible: data date + age. Technical lineage: inside the "À propos" popover. */
+  private render(dataAsOf: string | null, about: HTMLElement[]): void {
+    const root = mustGet('provenance');
+    clear(root);
+    root.append(
+      kv(t.dataAsOf, formatDate(dataAsOf)),
+      ageBadge(dataAsOf),
+      el('details', { class: 'about' }, [
+        el('summary', { text: t.button }),
+        el('div', { class: 'about-pop', role: 'group', 'aria-label': t.title }, about),
+      ]),
     );
   }
 }
@@ -105,8 +118,8 @@ function kv(key: string, value: string): HTMLElement {
 }
 
 function natureBadge(nature: string): HTMLElement {
-  const cls = nature === 'OBSERVÉ' ? 'observed' : 'calculated';
-  return el('span', { class: `nature-badge ${cls}`, title: 'Nature de la donnée' }, [nature]);
+  const cls = nature === t.observed ? 'observed' : 'calculated';
+  return el('span', { class: `nature-badge ${cls}`, title: t.nature }, [nature]);
 }
 
 function shortId(id: string): string {
@@ -115,7 +128,6 @@ function shortId(id: string): string {
 
 function ageBadge(dataAsOf: string | null): HTMLElement {
   const age = dataAge(dataAsOf);
-  if (!age)
-    return el('span', { class: 'age-badge unknown', title: 'Âge des données' }, ['âge inconnu']);
-  return el('span', { class: `age-badge ${age.level}`, title: 'Âge des données' }, [age.label]);
+  if (!age) return el('span', { class: 'age-badge unknown', title: t.ageTitle }, [t.ageUnknown]);
+  return el('span', { class: `age-badge ${age.level}`, title: t.ageTitle }, [age.label]);
 }

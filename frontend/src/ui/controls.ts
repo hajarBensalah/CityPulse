@@ -1,6 +1,7 @@
 import type { TimeWindowCode, VariableCode } from '../api/types';
 import type { WindowCatalog } from '../domain/windows';
 import { VARIABLES } from '../domain/variables';
+import { fr } from '../i18n/fr';
 import { el, mustGet } from './dom';
 import type { SelectionStore } from './state';
 
@@ -13,7 +14,7 @@ export function mountControls(store: SelectionStore, windows: WindowCatalog): vo
   const root = mustGet('controls');
   const sel = store.get();
 
-  const windowSelect = el('select', { id: 'window-select', 'aria-label': 'Fenêtre temporelle' });
+  const windowSelect = el('select', { id: 'window-select', 'aria-label': fr.controls.window });
   for (const w of windows.all()) {
     windowSelect.append(
       el(
@@ -34,7 +35,10 @@ export function mountControls(store: SelectionStore, windows: WindowCatalog): vo
     rangeCaption.textContent = windows.rangeLabel(code);
   });
 
-  const variableSelect = el('select', { id: 'variable-select', 'aria-label': 'Variable' });
+  const variableSelect = el('select', {
+    id: 'variable-select',
+    'aria-label': fr.controls.variable,
+  });
   for (const v of VARIABLES) {
     variableSelect.append(
       el(
@@ -50,10 +54,10 @@ export function mountControls(store: SelectionStore, windows: WindowCatalog): vo
 
   root.append(
     el('label', { class: 'control' }, [
-      el('span', { text: 'Fenêtre' }),
+      el('span', { text: fr.controls.window }),
       windowSelect,
       rangeCaption,
     ]),
-    el('label', { class: 'control' }, [el('span', { text: 'Variable' }), variableSelect]),
+    el('label', { class: 'control' }, [el('span', { text: fr.controls.variable }), variableSelect]),
   );
 }

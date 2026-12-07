@@ -1,6 +1,7 @@
 import type { MonthEntry } from '../api/types';
 import type { VariableDef } from '../domain/variables';
 import { formatMonth } from '../domain/format';
+import { fr } from '../i18n/fr';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -18,7 +19,7 @@ export function buildMonthlyChart(months: MonthEntry[], variable: VariableDef): 
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.setAttribute('class', 'monthly-chart');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', `Comptes mensuels — ${variable.label}`);
+  svg.setAttribute('aria-label', fr.chart.monthlyAria(variable.label));
 
   if (months.length === 0) {
     const t = document.createElementNS(SVG, 'text');
@@ -26,7 +27,7 @@ export function buildMonthlyChart(months: MonthEntry[], variable: VariableDef): 
     t.setAttribute('y', String(height / 2));
     t.setAttribute('text-anchor', 'middle');
     t.setAttribute('class', 'chart-empty');
-    t.textContent = 'Aucune donnée mensuelle';
+    t.textContent = fr.chart.noMonthly;
     svg.append(t);
     return svg;
   }
@@ -61,7 +62,7 @@ export function buildMonthlyChart(months: MonthEntry[], variable: VariableDef): 
   const last = months[n - 1]!;
   svg.append(axisLabel(formatMonth(first.month), 0, height - 4, 'start'));
   if (n > 1) svg.append(axisLabel(formatMonth(last.month), width, height - 4, 'end'));
-  svg.append(axisLabel(`max ${max}`, width, padTop + 6, 'end'));
+  svg.append(axisLabel(fr.chart.max(max), width, padTop + 6, 'end'));
 
   return svg;
 }

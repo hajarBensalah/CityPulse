@@ -1,41 +1,31 @@
-import { Z_COLOR_STOPS } from '../domain/gistar';
+import { NIVEAU_CODES, niveauFromCode } from '../domain/niveau';
 import { SEVERITIES, SEVERITY_META } from '../domain/crashes';
+import { fr } from '../i18n/fr';
 import { el, mustGet } from './dom';
+import { niveauChip } from './niveauChip';
 
 /**
- * A map legend explaining the diverging z-score fill and the hotspot / faded
- * encoding. Built once and pinned to the bottom-left of the map container.
+ * Map legend: the four danger levels (same colour + icon as everywhere else),
+ * the cluster outline, and the crash-point severities. Pinned bottom-left.
  */
 export function buildLegend(container: string): void {
-  const host = mustGet(container);
-
-  const swatches = el('div', { class: 'legend-ramp' });
-  for (const stop of Z_COLOR_STOPS) {
-    swatches.append(el('span', { class: 'legend-chip', style: `background:${stop.color}` }));
-  }
-
-  const scale = el('div', { class: 'legend-scale' }, [
-    el('span', { text: 'froid · z<0' }),
-    el('span', { text: '0' }),
-    el('span', { text: 'chaud · z>0' }),
-  ]);
-
-  const keys = el('div', { class: 'legend-keys' }, [
-    el('div', { class: 'legend-key' }, [
-      el('span', { class: 'legend-outline hot' }),
-      el('span', { text: 'point chaud (significatif, z>0)' }),
-    ]),
-    el('div', { class: 'legend-key' }, [
-      el('span', { class: 'legend-outline faded' }),
-      el('span', { text: 'non significatif (atténué)' }),
-    ]),
+  const levels = el(
+    'div',
+    { class: 'legend-keys' },
+    NIVEAU_CODES.map((code) => {
+      const n = niveauFromCode(code);
+      const chip = niveauChip(n, true);
+      chip.setAttribute('aria-hidden', 'true'); // the label text follows
+      return el('div', { class: 'legend-key' }, [chip, el('span', { text: n.label })]);
+    }),
+  );
+  levels.append(
     el('div', { class: 'legend-key' }, [
       el('span', { class: 'legend-outline cluster' }),
-      el('span', { text: 'cluster de points chauds' }),
+      el('span', { text: fr.map.cluster }),
     ]),
-  ]);
+  );
 
-  // Crash points (shown when a cell is selected), coloured by severity.
   const crashKeys = el(
     'div',
     { class: 'legend-keys' },
@@ -47,13 +37,11 @@ export function buildLegend(container: string): void {
     ),
   );
 
-  host.append(
-    el('div', { class: 'map-legend', 'aria-label': 'Légende' }, [
-      el('div', { class: 'legend-title', text: 'Score Gi* (z)' }),
-      swatches,
-      scale,
-      keys,
-      el('div', { class: 'legend-title', text: 'Accidents (cellule sélectionnée)' }),
+  mustGet(container).append(
+    el('div', { class: 'map-legend', role: 'group', 'aria-label': fr.map.legendTitle }, [
+      el('div', { class: 'legend-title', text: fr.map.legendTitle }),
+      levels,
+      el('div', { class: 'legend-title', text: fr.map.crashesTitle }),
       crashKeys,
     ]),
   );

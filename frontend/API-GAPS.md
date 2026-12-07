@@ -66,3 +66,16 @@ cluster's data-age badge can't be computed from the feature alone.
 
 - **Workaround:** cluster panel shows size/window/variable; the global
   freshness bar carries the age.
+
+## 7. Ranking rows and map tooltip need a place name + crash count per cell
+
+The UI names each zone "quartier · rue principale" and shows its crash / death
+counts in the ranking and the hover tooltip. `/hotspots/gistar` and
+`/gistar/layer` carry neither `ntaName`, `topStreets` nor `totalCrashes`; only
+`/cells/{id}/summary` does.
+
+- **Workaround:** `src/api/summaryCache.ts` loads the summary lazily for the 20
+  visible ranking rows and for the hovered cell (debounced 200 ms), memoised
+  per (cell, window, variable). Up to 20 summary calls per ranking page.
+- **Would help:** `ntaName`, `topStreet` and `totalCrashes` on `/hotspots/gistar`
+  rows (contract change, so not done in the display-only refactor).

@@ -6,9 +6,10 @@ import maplibregl, {
 } from 'maplibre-gl';
 import { cellToLatLng } from 'h3-js';
 import type { ClustersResponse, CrashProperties } from '../api/types';
-import { formatDate, formatPValue, formatZScore } from '../domain/format';
-import { variableLabel } from '../domain/variables';
-import { zColorStepExpression, type HotspotCollection } from '../domain/gistar';
+import { formatDate } from '../domain/format';
+import type { HotspotCollection } from '../domain/gistar';
+import { NIVEAU_CODES, niveauDanger, niveauFromCode, type Niveau } from '../domain/niveau';
+import { fr } from '../i18n/fr';
 import {
   SEVERITY_META,
   crashLocation,
@@ -40,8 +41,15 @@ const BASEMAP: StyleSpecification = {
 
 const NYC_CENTER: [number, number] = [-73.95, 40.7];
 
+/** What the hover tooltip shows beyond the level (loaded lazily per cell). */
+export interface CellLabel {
+  name: string;
+  crashes: number;
+}
+
 export interface MapCallbacks {
   onCellClick(cellId: string): void;
+  describeCell(cellId: string): Promise<CellLabel>;
   onClusterClick(clusterId: string, nCells: number, timeWindow: string, variable: string): void;
 }
 
@@ -56,6 +64,7 @@ export class HotspotMap {
   // Feature-state ids kept in sync by hand (MapLibre has no "current" accessor).
   private hoveredId: string | null = null;
   private selectedId: string | null = null;
+  private describeTimer: ReturnType<typeof setTimeout> | undefined;
 
   private readonly cellPopup = new maplibregl.Popup({
     closeButton: false,
@@ -101,14 +110,15 @@ export class HotspotMap {
     this.map.addSource(HOTSPOTS_SRC, { type: 'geojson', data: EMPTY_FC, promoteId: 'cellId' });
     this.map.addSource(CLUSTERS_SRC, { type: 'geojson', data: EMPTY_FC });
 
-    // Diverging z-score fill (cool z<0 → warm z>0, centred on ~0).
+    // One colour per danger level (niveauDanger, computed in toFeature).
     const fillColor = [
-      'step',
-      ['get', 'zScore'],
-      ...zColorStepExpression(),
+      'match',
+      ['get', 'niveau'],
+      ...NIVEAU_CODES.flatMap((code) => [code, niveauFromCode(code).color]),
+      '#cccccc',
     ] as unknown as ExpressionSpecification;
 
-    // Non-hotspot cells are faded so the significant hotspots read first; the
+    // "Normal" cells are faded so the dangerous / safer zones read first; the
     // hovered / selected cell is brought fully forward.
     const fillOpacity = [
       'case',
@@ -116,7 +126,7 @@ export class HotspotMap {
       0.92,
       ['boolean', ['feature-state', 'hover'], false],
       0.85,
-      ['get', 'hotspot'],
+      ['!=', ['get', 'niveau'], 'normale'],
       0.8,
       0.3,
     ] as unknown as ExpressionSpecification;
@@ -246,11 +256,25 @@ export class HotspotMap {
       if (!f) return;
       this.map.getCanvas().style.cursor = 'pointer';
       const cellId = String(f.properties?.['cellId'] ?? '');
-      if (cellId && cellId !== this.hoveredId) this.setHovered(cellId);
-      this.cellPopup.setLngLat(e.lngLat).setHTML(cellTooltip(f)).addTo(this.map);
+      this.cellPopup.setLngLat(e.lngLat);
+      if (!cellId || cellId === this.hoveredId) return;
+      this.setHovered(cellId);
+      const level = cellLevel(f);
+      this.cellPopup.setHTML(cellTooltip(null, level)).addTo(this.map);
+      // Debounced so sweeping the mouse across the map does not fire a request per cell.
+      clearTimeout(this.describeTimer);
+      this.describeTimer = setTimeout(() => {
+        cb.describeCell(cellId).then(
+          (label) => {
+            if (this.hoveredId === cellId) this.cellPopup.setHTML(cellTooltip(label, level));
+          },
+          () => undefined, // keep the level-only tooltip
+        );
+      }, 200);
     });
     this.map.on('mouseleave', 'hotspots-fill', () => {
       this.map.getCanvas().style.cursor = '';
+      clearTimeout(this.describeTimer);
       this.setHovered(null);
       this.cellPopup.remove();
     });
@@ -405,14 +429,13 @@ function crashPopupHtml(p: CrashProperties): string {
   const color = SEVERITY_META[p.severity]?.color ?? '#9e9e9e';
   const when = `${formatDate(p.crashDate)} · ${formatTime(p.crashTime)}`;
   const rows: string[] = [
-    `<div class="cp-row"><span>Date</span><b>${esc(when)}</b></div>`,
-    `<div class="cp-row"><span>Lieu</span><b>${esc(crashLocation(p))}</b></div>`,
-    `<div class="cp-row"><span>Victimes</span><b>${esc(victimsLine(p))}</b></div>`,
+    cpRow(fr.map.popup.date, when),
+    cpRow(fr.map.popup.place, crashLocation(p)),
+    cpRow(fr.map.popup.victims, victimsLine(p)),
   ];
-  if (p.factor1)
-    rows.push(`<div class="cp-row"><span>Facteur</span><b>${esc(p.factor1)}</b></div>`);
-  if (p.vehicleType1)
-    rows.push(`<div class="cp-row"><span>Véhicule</span><b>${esc(p.vehicleType1)}</b></div>`);
+  if (p.factor1 && !(fr.ignoredFactors as readonly string[]).includes(p.factor1))
+    rows.push(cpRow(fr.map.popup.cause, fr.factors[p.factor1] ?? p.factor1));
+  if (p.vehicleType1) rows.push(cpRow(fr.map.popup.vehicle, p.vehicleType1));
   return `
     <div class="cp">
       <div class="cp-sev" style="--sev:${color}">${esc(sev)}</div>
@@ -427,26 +450,27 @@ function esc(s: string): string {
   );
 }
 
-function cellTooltip(f: MapGeoJSONFeature): string {
-  const p = f.properties ?? {};
-  const z = typeof p['zScore'] === 'number' ? formatZScore(p['zScore']) : '—';
-  const pv = typeof p['pValue'] === 'number' ? formatPValue(p['pValue']) : '—';
-  const hot = p['hotspot'] === true || p['hotspot'] === 'true';
-  return `
-    <div class="tt">
-      <div class="tt-row"><span>z</span><b>${z}</b></div>
-      <div class="tt-row"><span>p</span><b>${pv}</b></div>
-      <div class="tt-row"><span>Point chaud</span><b>${hot ? 'oui' : 'non'}</b></div>
-    </div>`;
+function cpRow(key: string, value: string): string {
+  return `<div class="cp-row"><span>${esc(key)}</span><b>${esc(value)}</b></div>`;
+}
+
+function cellLevel(f: MapGeoJSONFeature): Niveau {
+  const p = (f.properties ?? {}) as Record<string, unknown>;
+  const z = typeof p['zScore'] === 'number' ? p['zScore'] : 0;
+  return niveauDanger(z, p['significant'] === true || p['significant'] === 'true');
+}
+
+/** "Woodside · Zone à risque · 50 accidents" (name + count once loaded). */
+function cellTooltip(label: CellLabel | null, level: Niveau): string {
+  const chip = `<span class="niveau-chip icon-only" style="background:${level.color};color:${level.textColor}" aria-hidden="true">${level.icon}</span>`;
+  const parts = label
+    ? [esc(label.name), esc(level.label), esc(fr.counts.crashes(label.crashes))]
+    : [esc(level.label), esc(fr.app.loading)];
+  return `<div class="tt">${chip} ${parts.join(' · ')}</div>`;
 }
 
 function clusterTooltip(f: MapGeoJSONFeature): string {
-  const p = f.properties ?? {};
-  const n = typeof p['nCells'] === 'number' ? p['nCells'] : '—';
-  const v = typeof p['variable'] === 'string' ? variableLabel(p['variable'] as never) : '—';
-  return `
-    <div class="tt">
-      <div class="tt-row"><span>Cellules</span><b>${n}</b></div>
-      <div class="tt-row"><span>Variable</span><b>${v}</b></div>
-    </div>`;
+  const n: unknown = f.properties?.['nCells'];
+  const zones = typeof n === 'number' ? fr.map.clusterZones(n) : '';
+  return `<div class="tt"><b>${esc(fr.map.cluster)}</b>${zones ? ` · ${esc(zones)}` : ''}</div>`;
 }

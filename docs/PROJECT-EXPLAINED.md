@@ -34,7 +34,7 @@ CityPulse turns the raw crash data into a **map of New York** that shows:
 - **groups** of hotspots that touch each other (a dangerous corridor or neighborhood),
 - for any zone you click: the list of its crashes, how serious they were, at what hours, on which streets, and the main causes.
 
-And every number on the screen says **where it comes from**, **how old the data is**, and **whether it was observed or calculated**. The tool never pretends to know more than it does.
+The screen always shows **how old the data is**, and one click (« À propos des données ») shows **where it comes from** and **whether it was observed or calculated**. The tool never pretends to know more than it does.
 
 ### 1.4 The bigger plan
 
@@ -200,7 +200,7 @@ A third PySpark job reads the published counts and computes, for every cell:
 
 That gives 20 combinations and about **151,000 results**.
 
-It also builds **clusters**: hotspot cells that touch each other are grouped together (like connecting the dots). On the real data this gives about **700 clusters**. A cluster shows a dangerous *area* rather than one isolated block.
+It also builds **clusters**(DBScan): hotspot cells that touch each other are grouped together (like connecting the dots). On the real data this gives about **700 clusters**. A cluster shows a dangerous *area* rather than one isolated block.
 
 These results are published the same safe way (step 4).
 
@@ -231,14 +231,22 @@ Main questions it can answer (all under `/api/v1/...`):
 
 ### Step 7: The map (frontend)
 
-The web page (in French) shows a map of New York where:
+The web page (in French) is written for people who are not statisticians: it speaks of **danger levels**, places and crash counts, not z-scores. It shows a map of New York where:
 
-- each hexagon is **colored by its z-score** (how far from normal it is),
-- **hotspot** cells are outlined, and **clusters** are drawn with dashed lines,
-- you choose the **time window** and the **variable** (fatal, injury, …) from menus,
-- a **ranking** lists the top hotspots; clicking one flies the map to it,
-- clicking a cell **zooms in**, draws **its crashes as colored points** (by severity), and opens a **side panel** with a plain-language sentence ("this cell is a significant hotspot…"), key figures, small charts by hour and weekday, top causes, top streets and the monthly trend,
-- a **provenance bar** is always visible: observed or calculated, which run produced it, the data date, and a data-age badge.
+- each hexagon gets one of **four danger levels**: *Zone très dangereuse* (▲▲, significant and z ≥ 3), *Zone à risque* (▲, significant and z > 0), *Situation normale* (●, not significant) and *Plus sûre que les alentours* (▼, significant and z < 0). One function, `niveauDanger(z, significant)` in `src/domain/niveau.ts`, decides the level for the map, legend, ranking, panel and tooltip, so they always agree. Each level has an icon as well as a colour, so it never depends on colour alone,
+- the two "dangerous" levels are exactly the backend's **hotspots** (significant ∧ z > 0). "Normal" cells are faded, and **clusters** are drawn with dashed lines (« Groupe de zones dangereuses »),
+- you choose the **period** and the **type of accident** (fatal, injury, …) from menus,
+- hovering a cell shows a **tooltip** with its place name, level and crash count, e.g. « Woodside · Zone à risque · 50 accidents »,
+- a **ranking** (« Classement ») lists the zones by place name with their crash and death counts. By default it shows only dangerous zones (a checkbox turns this off) and pages through them 20 at a time. Clicking one flies the map to it,
+- clicking a cell **zooms in**, draws **its crashes as colored points** (by severity) and opens a **side panel** that reads like a short report:
+  - a summary sentence, e.g. « 50 accidents en 3 ans, surtout entre 17 h et 19 h, principalement sur Brooklyn Queens Expressway. Cause la plus fréquente : inattention du conducteur. »,
+  - the danger level and « Plus accidentée que X % des zones de NYC »,
+  - key figures (crashes, injured, killed) and who is hit (cyclists, pedestrians, motorcyclists),
+  - the peak hours, the riskiest weekday, the monthly trend (*hausse / baisse / stable*), the top causes translated into French with their share, and the main streets,
+  - the statistics (z, p, BH, rank, H3 id) only under « Détails techniques »,
+- the top bar shows the **data date** and a **data-age badge**. Provenance (observed or calculated, source, grid, method version, run, publication time) sits in an « À propos des données » popover.
+
+The plain-language text is built by pure functions in `src/domain/resume.ts` (place name, peak hour, riskiest day, trend, causes, summary sentence), which `tests/resume.test.ts` tests. The ranking and tooltip need each cell's place name and crash count, but only `/hotspots/cells/{id}/summary` returns them. `src/api/summaryCache.ts` therefore loads summaries lazily (only for the visible ranking rows and the hovered cell) and keeps one copy per cell, period and type of accident (see `frontend/API-GAPS.md` §7).
 
 ---
 
@@ -326,7 +334,7 @@ The web page (in French) shows a map of New York where:
 **Why they helped:**
 - MapLibre draws thousands of hexagons and crash points smoothly, and groups points together when zoomed out.
 - No heavy UI framework was needed: the page is small, so plain TypeScript keeps it simple.
-- The code is split into `api/` (talking to the backend), `domain/` (pure logic, easy to test) and `ui/` (the map and panels).
+- The code is split into `api/` (talking to the backend), `domain/` (pure logic, easy to test, such as the danger levels and summary sentences), `i18n/` (all the French text in one file, `fr.ts`) and `ui/` (the map and panels).
 
 ### 4.9 Docker and Docker Compose
 

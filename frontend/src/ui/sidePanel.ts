@@ -1,19 +1,33 @@
 import { api } from '../api/client';
+import { cellSummary } from '../api/summaryCache';
 import type {
   CellCrashesResponse,
   CellMonthsResponse,
   CellSummaryResponse,
   CrashFeature,
-  MonthEntry,
   Severity,
 } from '../api/types';
-import { VARIABLES } from '../domain/variables';
+import { VARIABLES, variableLabel } from '../domain/variables';
 import { windowLabel, type WindowCatalog } from '../domain/windows';
-import { formatPValue, formatZScore } from '../domain/format';
+import { formatNumber, formatPValue, formatZScore } from '../domain/format';
 import { SEVERITIES, SEVERITY_META, severityLabel, WEEKDAY_LABELS } from '../domain/crashes';
+import { niveauDanger } from '../domain/niveau';
+import {
+  denseMonthly,
+  peakHour,
+  percentBelow,
+  placeName,
+  riskiestDay,
+  summarySentence,
+  titleCase,
+  topCauses,
+  trend,
+} from '../domain/resume';
+import { fr } from '../i18n/fr';
 import { buildMonthlyChart, buildDistributionChart } from './chart';
 import { el, clear, mustGet } from './dom';
 import { errorMessage } from './feedback';
+import { niveauChip } from './niveauChip';
 import type { ProvenanceBar } from './provenance';
 import type { Selection } from './state';
 
@@ -25,18 +39,25 @@ export interface CrashLayer {
 }
 
 const CRASH_LIMIT = 2000; // backend max page size for the points layer
+const t = fr.panel;
 
 /** The right-hand detail panel for a clicked cell or cluster. */
 export class SidePanel {
   private token = 0;
   private crashFeatures: CrashFeature[] = [];
   private activeSeverity: Severity | null = null;
+  /** Run that produced the current Gi* family: its method_version goes in "Détails techniques". */
+  private gistarRunId: string | undefined;
 
   constructor(
     private readonly provenance: ProvenanceBar,
     private readonly windows: WindowCatalog,
     private readonly crashLayer: CrashLayer,
   ) {}
+
+  setGistarRunId(runId: string | undefined): void {
+    this.gistarRunId = runId;
+  }
 
   private root(): HTMLElement {
     return mustGet('panel');
@@ -58,7 +79,7 @@ export class SidePanel {
   }
 
   private header(title: string): HTMLElement {
-    const close = el('button', { class: 'panel-close', 'aria-label': 'Fermer' }, ['×']);
+    const close = el('button', { class: 'panel-close', 'aria-label': t.close }, ['×']);
     close.addEventListener('click', () => this.close());
     return el('div', { class: 'panel-header' }, [el('h2', { text: title }), close]);
   }
@@ -66,12 +87,13 @@ export class SidePanel {
   async showCell(cellId: string, sel: Selection): Promise<void> {
     const myToken = ++this.token;
     this.open();
-    this.renderSkeleton(cellId, sel);
+    this.renderSkeleton(sel);
 
     const range = this.windows.range(sel.window);
     let summary: CellSummaryResponse;
     let crashes: CellCrashesResponse;
     let months: CellMonthsResponse | null = null;
+    let method: string;
     try {
       // Build the crash query without undefined keys (exactOptionalPropertyTypes).
       const crashArgs: { cellId: string; from?: string; to?: string; limit: number } = {
@@ -81,21 +103,23 @@ export class SidePanel {
       if (range.from) crashArgs.from = range.from;
       if (range.to) crashArgs.to = endOfMonthIso(range.to);
 
-      const [s, c, m] = await Promise.all([
-        api.getCellSummary({ cellId, window: sel.window, variable: sel.variable }),
+      const [s, c, m, mv] = await Promise.all([
+        cellSummary(cellId, sel.window, sel.variable),
         api.getCellCrashes(crashArgs),
         range.from && range.to
           ? api.getCellMonths({ cellId, from: range.from, to: range.to })
           : Promise.resolve<CellMonthsResponse | null>(null),
+        this.provenance.methodVersion(this.gistarRunId),
       ]);
       summary = s;
       crashes = c;
       months = m;
+      method = mv;
     } catch (err) {
       if (myToken !== this.token) return;
       clear(this.root());
       this.root().append(
-        this.header('Cellule H3'),
+        this.header(t.loadingTitle),
         el('p', { class: 'error-text', text: errorMessage(err) }),
       );
       return;
@@ -107,7 +131,7 @@ export class SidePanel {
     this.activeSeverity = null;
     this.drawCrashes();
 
-    this.render(cellId, sel, summary, crashes, months);
+    this.render(cellId, sel, summary, crashes, months, method);
 
     // Test seam: let the Playwright smoke confirm the cell panel + crash layer.
     (globalThis as typeof globalThis & { __cityPulseCell?: unknown }).__cityPulseCell = {
@@ -119,26 +143,23 @@ export class SidePanel {
 
     // Freshness: the panel shows observed crash data (crash_point run).
     if (summary.provenance) {
-      await this.provenance.renderFor('OBSERVÉ', summary.provenance);
+      await this.provenance.renderFor(fr.about.observed, summary.provenance);
     }
   }
 
-  private renderSkeleton(cellId: string, sel: Selection): void {
+  private renderSkeleton(sel: Selection): void {
     const root = this.root();
     clear(root);
     root.append(
-      this.header('Cellule H3'),
-      el('p', { class: 'cell-id', text: cellId }),
-      el('p', {
-        class: 'muted small',
-        text: `${windowLabel(sel.window)} · ${this.variableLabel(sel)}`,
-      }),
-      el('p', { class: 'muted', text: 'Chargement…' }),
+      this.header(t.loadingTitle),
+      el('p', { class: 'muted small', text: this.context(sel) }),
+      el('p', { class: 'muted', text: fr.app.loading }),
     );
   }
 
-  private variableLabel(sel: Selection): string {
-    return VARIABLES.find((v) => v.code === sel.variable)?.label ?? sel.variable;
+  /** "36 derniers mois (déc. 2023 – nov. 2026) · Accidents mortels" */
+  private context(sel: Selection): string {
+    return `${windowLabel(sel.window)} (${this.windows.rangeLabel(sel.window)}) · ${variableLabel(sel.variable)}`;
   }
 
   private render(
@@ -147,136 +168,160 @@ export class SidePanel {
     summary: CellSummaryResponse,
     crashes: CellCrashesResponse,
     months: CellMonthsResponse | null,
+    method: string,
   ): void {
     const root = this.root();
     clear(root);
+    const g = summary.gistar;
 
-    const place = summary.ntaName
-      ? `${summary.ntaName}${summary.borough ? ` · ${titleCase(summary.borough)}` : ''}`
-      : (summary.borough ?? 'Hors quartier (NTA)');
-
+    // A. Place, level, explanation.
     root.append(
-      this.header(place),
-      el('p', { class: 'cell-id', text: cellId }),
-      el('p', {
-        class: 'muted small',
-        text: `${windowLabel(sel.window)} (${this.windows.rangeLabel(sel.window)}) · ${this.variableLabel(sel)}`,
-      }),
-      this.gistarBlock(summary),
+      this.header(placeName(summary)),
+      el('p', { class: 'muted small', text: this.context(sel) }),
     );
+    if (g.hasData) {
+      const n = niveauDanger(g.zScore ?? 0, g.significant === true);
+      root.append(
+        el('div', { class: 'verdict' }, [
+          niveauChip(n, false, true),
+          el('p', { class: 'verdict-phrase', text: n.phrase }),
+        ]),
+      );
+    } else {
+      root.append(
+        el('div', { class: 'no-data' }, [
+          el('strong', { text: t.notAnalysedTitle }),
+          el('p', { class: 'small', text: t.notAnalysed }),
+        ]),
+      );
+    }
 
     if (summary.totalCrashes === 0) {
       root.append(
         el('div', { class: 'no-data' }, [
-          el('strong', { text: 'Aucun accident localisé' }),
-          el('p', {
-            class: 'small',
-            text: 'Aucun accident géolocalisé dans cette cellule pour la fenêtre choisie. Les accidents sans coordonnées valides ne sont pas affichés.',
-          }),
+          el('strong', { text: t.noCrashTitle }),
+          el('p', { class: 'small', text: t.noCrash }),
         ]),
+        this.techDetails(cellId, summary, method),
       );
       return;
     }
 
+    // B. One-sentence summary.
+    root.append(el('p', { class: 'resume', text: summarySentence(summary) }));
+
+    // C. Three key figures; who is hit + severity behind a disclosure.
+    const v = summary.victims;
     root.append(
-      el('h3', { text: 'Chiffres clés' }),
-      this.keyFigures(summary),
-      el('h3', { text: 'Gravité' }),
+      el('h3', { text: t.keyFigures }),
+      el('div', { class: 'figures' }, [
+        figure(summary.totalCrashes, t.crashes),
+        figure(v.injured, t.injured),
+        figure(v.killed, t.killed),
+      ]),
+      el('details', { class: 'who' }, [
+        el('summary', { text: t.whoIsHit }),
+        el('div', { class: 'figures' }, [
+          figure(v.cycInjured, t.cyclists),
+          figure(v.pedInjured, t.pedestrians),
+          figure(v.motoInjured, t.motorcyclists),
+        ]),
+      ]),
+      el('h3', { text: t.severityTitle }),
       this.severityBar(summary),
       this.severityFilter(crashes.total),
-      el('h3', { text: 'Heure de la journée' }),
-      buildDistributionChart(summary.hourOfDay, {
-        ariaLabel: 'Accidents par heure de la journée',
-        labelAt: (i) => (i % 6 === 0 ? `${i}h` : ''),
-        describe: (i, v) => `${String(i).padStart(2, '0')} h : ${v}`,
-      }),
-      el('h3', { text: 'Jour de la semaine' }),
-      buildDistributionChart(summary.weekday, {
-        ariaLabel: 'Accidents par jour de la semaine',
-        labelAt: (i) => WEEKDAY_LABELS[i] ?? '',
-        describe: (i, v) => `${WEEKDAY_LABELS[i] ?? ''} : ${v}`,
-      }),
     );
 
-    if (summary.topFactors.length > 0) {
-      root.append(el('h3', { text: 'Principaux facteurs' }), labelCountList(summary.topFactors));
-    }
-    if (summary.topStreets.length > 0) {
-      root.append(el('h3', { text: 'Principales rues' }), labelCountList(summary.topStreets));
-    }
-
-    root.append(el('h3', { text: 'Tendance mensuelle (observée)' }));
-    if (months) {
-      const variableDef = VARIABLES.find((v) => v.code === sel.variable)!;
-      const entries: MonthEntry[] = months.months;
-      root.append(buildMonthlyChart(entries, variableDef));
-    } else {
+    // D. Comparison with the rest of the city.
+    if (g.rank !== null) {
       root.append(
-        el('p', { class: 'muted small', text: 'Plage de dates indisponible pour cette fenêtre.' }),
+        el('p', { class: 'comparison', text: t.comparison(percentBelow(g.rank, g.totalTests)) }),
       );
     }
-  }
 
-  /** Gi* standing with a plain-language French sentence. */
-  private gistarBlock(summary: CellSummaryResponse): HTMLElement {
-    const g = summary.gistar;
-    if (!g.hasData) {
-      return el('div', { class: 'no-data' }, [
-        el('strong', { text: 'Hors univers d’analyse Gi*' }),
-        el('p', {
-          class: 'small',
-          text: 'Cette cellule n’a pas été évaluée par Gi* pour cette fenêtre et cette variable (aucun quartier rattaché ni accident).',
-        }),
-      ]);
-    }
-    const hot = g.hotspot === true;
-    const coldSignificant = g.significant === true && (g.zScore ?? 0) < 0;
-    let sentence: string;
-    let tagClass: string;
-    let tagText: string;
-    if (hot) {
-      sentence = 'Zone significativement plus accidentogène que ses voisines.';
-      tagClass = 'tag hot';
-      tagText = 'POINT CHAUD';
-    } else if (coldSignificant) {
-      sentence = 'Zone significativement plus sûre que ses voisines (point froid).';
-      tagClass = 'tag cold';
-      tagText = 'POINT FROID';
+    // E. Charts, each titled with its conclusion.
+    const peak = peakHour(summary.hourOfDay);
+    const day = riskiestDay(summary.weekday);
+    root.append(
+      el('h3', {
+        text: peak === null ? t.hoursAria : t.peakTitle(t.hourRange(peak, (peak + 2) % 24)),
+      }),
+      buildDistributionChart(summary.hourOfDay, {
+        ariaLabel: t.hoursAria,
+        labelAt: (i) => (i % 6 === 0 ? t.hourTick(i) : ''),
+        describe: (i, n) => t.hourBar(i, n),
+      }),
+      el('h3', { text: day === null ? t.daysAria : t.dayTitle(fr.weekdays[day] ?? '') }),
+      buildDistributionChart(summary.weekday, {
+        ariaLabel: t.daysAria,
+        labelAt: (i) => WEEKDAY_LABELS[i] ?? '',
+        describe: (i, n) => `${fr.weekdays[i] ?? ''} : ${n}`,
+      }),
+    );
+    const variableDef = VARIABLES.find((x) => x.code === sel.variable)!;
+    if (months && summary.from && summary.to) {
+      const series = denseMonthly(months.months, variableDef.monthKey, summary.from, summary.to);
+      root.append(
+        el('h3', { text: t.trendTitle(fr.trend[trend(series)]) }),
+        el('p', { class: 'muted small', text: t.trendCaption(variableDef.label) }),
+        buildMonthlyChart(months.months, variableDef),
+      );
     } else {
-      sentence = 'Pas de concentration significative par rapport aux cellules voisines.';
-      tagClass = 'tag cold';
-      tagText = 'non significatif';
+      root.append(el('p', { class: 'muted small', text: t.noRange }));
     }
-    return el('div', { class: 'gistar-block' }, [
-      el('div', { class: 'stat-row' }, [
-        el('span', { class: 'stat-key', text: 'Statut Gi*' }),
-        el('span', { class: tagClass, text: tagText }),
-      ]),
-      el('p', { class: 'gistar-sentence small', text: sentence }),
-      el('div', { class: 'stats' }, [
-        row('Score Gi* (z)', g.zScore === null ? '—' : formatZScore(g.zScore)),
-        row('p-value (brute)', g.pValue === null ? '—' : formatPValue(g.pValue)),
-        row(
-          'Significatif (BH)',
-          g.significant === null
-            ? '—'
-            : g.significant
-              ? `oui (α=${g.alpha})`
-              : `non (α=${g.alpha})`,
+
+    // F. Causes (translated, uninformative values dropped).
+    const causes = topCauses(summary.topFactors, summary.totalCrashes);
+    if (causes.length > 0) {
+      root.append(
+        el('h3', { text: t.causesTitle }),
+        el(
+          'ul',
+          { class: 'cause-list' },
+          causes.map((c) =>
+            el('li', { class: 'cause' }, [
+              el('div', { class: 'cause-head' }, [
+                el('span', { text: c.label }),
+                el('span', { class: 'small muted', text: t.causeShare(c.pct) }),
+              ]),
+              el('div', { class: 'cause-bar', 'aria-hidden': 'true' }, [
+                el('span', { style: `width:${Math.min(100, c.pct)}%` }),
+              ]),
+            ]),
+          ),
         ),
-        row('Rang', g.rank === null ? '—' : `${g.rank} / ${g.totalTests}`),
-      ]),
-    ]);
+      );
+    }
+
+    // G. Streets.
+    if (summary.topStreets.length > 0) {
+      root.append(
+        el('h3', { text: t.streetsTitle }),
+        labelCountList(
+          summary.topStreets.slice(0, 3).map((x) => ({ ...x, label: titleCase(x.label) })),
+        ),
+      );
+    }
+
+    // H. The statistics, folded away.
+    root.append(this.techDetails(cellId, summary, method));
   }
 
-  private keyFigures(s: CellSummaryResponse): HTMLElement {
-    return el('div', { class: 'figures' }, [
-      figure(String(s.totalCrashes), 'accidents'),
-      figure(String(s.victims.killed), 'tués'),
-      figure(String(s.victims.injured), 'blessés'),
-      figure(String(s.victims.cycInjured), 'cyclistes'),
-      figure(String(s.victims.pedInjured), 'piétons'),
-      figure(String(s.victims.motoInjured), 'motards'),
+  /** "Détails techniques": the raw Gi* figures, closed by default. */
+  private techDetails(cellId: string, summary: CellSummaryResponse, method: string): HTMLElement {
+    const g = summary.gistar;
+    const x = fr.tech;
+    const yesNo = g.significant === null ? '—' : g.significant ? x.yes : x.no;
+    return el('details', { class: 'tech' }, [
+      el('summary', { text: t.techTitle }),
+      el('div', { class: 'stats' }, [
+        techRow(x.z, x.zHelp, g.zScore === null ? '—' : formatZScore(g.zScore)),
+        techRow(x.p, x.pHelp, g.pValue === null ? '—' : formatPValue(g.pValue)),
+        techRow(x.significant(formatNumber(g.alpha, 2)), x.significantHelp, yesNo),
+        techRow(x.rank, x.rankHelp, g.rank === null ? '—' : `${g.rank} / ${g.totalTests}`),
+        techRow(x.cellId, x.cellIdHelp, cellId),
+        techRow(x.method, x.methodHelp, method),
+      ]),
     ]);
   }
 
@@ -317,10 +362,10 @@ export class SidePanel {
   /** Severity filter chips that re-draw the map points. */
   private severityFilter(totalPoints: number): HTMLElement {
     const wrap = el('div', { class: 'sev-filter' }, [
-      el('span', { class: 'small muted', text: `Points affichés (${totalPoints}) :` }),
+      el('span', { class: 'small muted', text: t.pointsShown(totalPoints) }),
     ]);
     const chips: { sev: Severity | null; label: string }[] = [
-      { sev: null, label: 'Tous' },
+      { sev: null, label: t.all },
       ...SEVERITIES.map((sev) => ({ sev, label: severityLabel(sev) })),
     ];
     for (const { sev, label } of chips) {
@@ -373,17 +418,17 @@ export class SidePanel {
     const root = this.root();
     clear(root);
     root.append(
-      this.header('Cluster de points chauds'),
-      el('p', { class: 'cell-id', text: clusterId }),
+      this.header(t.clusterTitle),
+      el('p', { class: 'verdict-phrase', text: t.clusterText }),
       el('div', { class: 'stats' }, [
-        row('Cellules', String(nCells)),
-        row('Fenêtre', windowLabel(timeWindow as never)),
-        row('Variable', VARIABLES.find((v) => v.code === variable)?.label ?? variable),
+        row(t.zones, String(nCells)),
+        row(t.period, windowLabel(timeWindow as never)),
+        row(t.variable, variableLabel(variable as never)),
       ]),
-      el('p', {
-        class: 'muted small',
-        text: 'Un cluster regroupe des cellules « point chaud » contiguës (composantes connexes des cellules significatives à z positif).',
-      }),
+      el('details', { class: 'tech' }, [
+        el('summary', { text: t.techTitle }),
+        el('div', { class: 'stats' }, [row(t.clusterId, clusterId)]),
+      ]),
     );
   }
 }
@@ -395,9 +440,22 @@ function row(key: string, value: string): HTMLElement {
   ]);
 }
 
-function figure(value: string, label: string): HTMLElement {
+/** A statistic row with a keyboard-reachable explanation tooltip. */
+function techRow(key: string, help: string, value: string): HTMLElement {
+  return el('div', { class: 'stat-row' }, [
+    el('span', { class: 'stat-key' }, [
+      key,
+      el('button', { type: 'button', class: 'info-tip', 'aria-label': help, 'data-tip': help }, [
+        'i',
+      ]),
+    ]),
+    el('span', { class: 'stat-val', text: value }),
+  ]);
+}
+
+function figure(value: number, label: string): HTMLElement {
   return el('div', { class: 'figure' }, [
-    el('span', { class: 'figure-val', text: value }),
+    el('span', { class: 'figure-val', text: String(value) }),
     el('span', { class: 'figure-label small muted', text: label }),
   ]);
 }
@@ -413,11 +471,6 @@ function labelCountList(items: { label: string; count: number }[]): HTMLElement 
       ]),
     ),
   );
-}
-
-/** "BROOKLYN" → "Brooklyn". Keeps it simple for display. */
-function titleCase(s: string): string {
-  return s.charAt(0) + s.slice(1).toLowerCase();
 }
 
 /** First-of-month ISO ("2026-12-01") → last day of that month ("2026-12-31"). */

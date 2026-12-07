@@ -10,8 +10,11 @@ read-only Spring Boot backend (`../backend`) over its documented REST API.
 
 ## Features
 
-- **Map** (open OSM basemap, no key): Gi* cells coloured by z-score, hotspot
-  cells (BH-significant ∧ z>0) outlined, clusters drawn as dashed outlines.
+- **Map** (open OSM basemap, no key): cells coloured by **danger level**
+  (`niveauDanger(z, significant)` in `src/domain/niveau.ts`, shared by map,
+  ranking, panel and tooltip), hotspot cells outlined, clusters drawn as dashed
+  outlines. All UI text lives in `src/i18n/fr.ts`; statistics (z, p, BH, rank,
+  H3 id) only appear under the panel's « Détails techniques ».
 - **Controls**: time-window (5) and variable (4) selectors that reload layers.
 - **Cell click** → the map zooms to the cell and draws **its crashes as points
   coloured by severity** (clustered at low zoom; point click → popup with date,

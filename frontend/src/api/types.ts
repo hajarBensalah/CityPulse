@@ -152,7 +152,7 @@ export interface WindowsResponse {
 export type Severity = 'fatal' | 'injury' | 'no_injury';
 
 export interface CrashProperties {
-  collisionId: number;
+  collisionId: string; // NYC COLLISION_ID, an alphanumeric hex hash (not numeric)
   crashDate: string; // ISO date
   crashTime: string | null; // HH:mm:ss, null if the source had none
   severity: Severity;

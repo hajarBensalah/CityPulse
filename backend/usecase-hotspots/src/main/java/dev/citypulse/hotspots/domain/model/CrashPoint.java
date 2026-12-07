@@ -13,7 +13,7 @@ import java.time.LocalTime;
  * {@code injury}, {@code no_injury} (same classes as {@code cell_month_fact}).
  */
 public record CrashPoint(
-    long collisionId,
+    String collisionId,
     String cellId,
     LocalDate crashDate,
     LocalTime crashTime,

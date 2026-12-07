@@ -464,7 +464,7 @@ the crash popup.
 
 | Column           | Type                      | Notes                                               |
 | ---------------- | ------------------------- | --------------------------------------------------- |
-| `collision_id`   | `BIGINT NOT NULL`         | NYC `COLLISION_ID`; unique per crash (clean dedups) |
+| `collision_id`   | `TEXT NOT NULL`           | NYC `COLLISION_ID` (alphanumeric hex hash, source contract Identity); unique per crash (clean dedups) |
 | `cell_id`        | `TEXT NOT NULL`           | FK → `ref.h3_cell`. The cell containing the point   |
 | `crash_date`     | `DATE NOT NULL`           | Local (America/New_York) date of the crash          |
 | `crash_time`     | `TIME`                    | Local time of day, null if the source had none      |

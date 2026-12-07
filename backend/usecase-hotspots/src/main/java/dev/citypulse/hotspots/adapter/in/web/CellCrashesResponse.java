@@ -39,7 +39,7 @@ public record CellCrashesResponse(
     }
 
     public record CrashProperties(
-        long collisionId,
+        String collisionId,
         LocalDate crashDate,
         LocalTime crashTime,
         String severity,

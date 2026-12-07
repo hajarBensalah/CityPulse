@@ -78,7 +78,9 @@ def prepare(clean: DataFrame, grid: DataFrame) -> DataFrame:
             "on_street_name",
             "cross_street_name",
             # ── crash_point attributes (located crashes only; see crash_point()) ──
-            F.col("collision_id").cast("long").alias("collision_id"),
+            # collision_id is TEXT: the source is alphanumeric hex hashes, not numeric
+            # (contract nyc-collisions-h9gi "Identity"), so it is never cast to a number.
+            F.col("collision_id"),
             F.col("crash_datetime").cast("date").alias("crash_date"),
             F.date_format("crash_datetime", "HH:mm:ss").alias("crash_time"),
             F.col("longitude"), F.col("latitude"),

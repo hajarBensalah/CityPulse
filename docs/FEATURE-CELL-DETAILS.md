@@ -94,7 +94,7 @@ GET /api/v1/hotspots/cells/892a100d67bffff/crashes?severity=injury&limit=200
     { "type": "Feature",
       "geometry": { "type": "Point", "coordinates": [-73.9603, 40.7121] },
       "properties": {
-        "collisionId": 4400002, "crashDate": "2026-10-07", "crashTime": "18:45:00",
+        "collisionId": "4400002", "crashDate": "2026-10-07", "crashTime": "18:45:00",
         "severity": "injury", "nKilled": 0, "nInjured": 2, "nPedInjured": 0,
         "nCycInjured": 1, "nMotoInjured": 1, "onStreet": "ATLANTIC AVENUE",
         "crossStreet": "FLATBUSH AVENUE", "factor1": "Driver Inattention/Distraction",

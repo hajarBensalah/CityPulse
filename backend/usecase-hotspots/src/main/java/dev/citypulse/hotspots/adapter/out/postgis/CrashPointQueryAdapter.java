@@ -89,7 +89,7 @@ class CrashPointQueryAdapter implements CrashPointQueryPort {
         return jdbc.sql(findCrashesSql)
                 .param("cellId", cellId)
                 .query((rs, rowNum) -> new CrashPoint(
-                        rs.getLong("collision_id"),
+                        rs.getString("collision_id"),
                         rs.getString("cell_id"),
                         rs.getObject("crash_date", LocalDate.class),
                         rs.getObject("crash_time", LocalTime.class),

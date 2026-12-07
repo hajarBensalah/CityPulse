@@ -13,7 +13,7 @@ import {
 
 function props(overrides: Partial<CrashProperties> = {}): CrashProperties {
   return {
-    collisionId: 1,
+    collisionId: '1',
     crashDate: '2026-10-07',
     crashTime: '18:45:00',
     severity: 'injury',

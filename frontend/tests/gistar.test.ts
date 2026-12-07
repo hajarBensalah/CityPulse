@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GistarLayerCell } from '../src/api/types';
-import {
-  cellPolygon,
-  isHotspot,
-  toFeature,
-  toFeatureCollection,
-  zColorStepExpression,
-  zScoreColor,
-  Z_COLOR_STOPS,
-} from '../src/domain/gistar';
+import { cellPolygon, toFeature, toFeatureCollection } from '../src/domain/gistar';
 
 const CELL = '892a100d67bffff'; // real NYC res-9 cell from the contract
 
@@ -23,14 +15,6 @@ function cell(overrides: Partial<GistarLayerCell> = {}): GistarLayerCell {
     ...overrides,
   };
 }
-
-describe('isHotspot', () => {
-  it('is true only for significant cells with a positive z-score', () => {
-    expect(isHotspot({ significant: true, zScore: 3.6 })).toBe(true);
-    expect(isHotspot({ significant: true, zScore: -3.6 })).toBe(false); // cold spot
-    expect(isHotspot({ significant: false, zScore: 3.6 })).toBe(false);
-  });
-});
 
 describe('cellPolygon', () => {
   it('builds a closed [lng, lat] ring for NYC', () => {
@@ -55,32 +39,19 @@ describe('toFeature / toFeatureCollection', () => {
     expect(f.properties.hotspot).toBe(true);
     expect(f.properties.zScore).toBe(3.6);
     expect(f.properties.pValue).toBe(0.000318);
+    expect(f.properties.niveau).toBe('tres_dangereuse');
   });
 
   it('trusts the backend hotspot flag rather than recomputing it', () => {
     // A negative-z "significant cold spot" is not a hotspot; the layer says so.
     const f = toFeature(cell({ z: -3.6, significant: true, hotspot: false }));
     expect(f.properties.hotspot).toBe(false);
+    expect(f.properties.niveau).toBe('plus_sure');
   });
 
   it('wraps every cell into a FeatureCollection', () => {
     const fc = toFeatureCollection([cell(), cell({ cellId: '892a100d6bbffff' })]);
     expect(fc.type).toBe('FeatureCollection');
     expect(fc.features).toHaveLength(2);
-  });
-});
-
-describe('zScoreColor', () => {
-  it('maps cold z to blue and hot z to red', () => {
-    expect(zScoreColor(-3)).toBe('#2166ac');
-    expect(zScoreColor(0)).toBe('#f7f7d9');
-    expect(zScoreColor(4)).toBe('#a50026');
-  });
-
-  it('agrees with the step expression at the boundaries', () => {
-    const expr = zColorStepExpression();
-    // [base, b1, c1, b2, c2, ...] — base is the first stop colour.
-    expect(expr[0]).toBe(Z_COLOR_STOPS[0]!.color);
-    expect(expr).toHaveLength(1 + (Z_COLOR_STOPS.length - 1) * 2);
   });
 });

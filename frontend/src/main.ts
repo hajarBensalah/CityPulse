@@ -2,6 +2,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 
 import { api } from './api/client';
+import { cellSummary } from './api/summaryCache';
+import { niveauDanger } from './domain/niveau';
+import { placeName } from './domain/resume';
 import { toFeatureCollection } from './domain/gistar';
 import { WindowCatalog } from './domain/windows';
 import { HotspotMap } from './ui/map';
@@ -23,6 +26,11 @@ const map = new HotspotMap('map', {
   onCellClick: (cellId) => {
     map.flyToCell(cellId);
     void sidePanel?.showCell(cellId, store.get());
+  },
+  describeCell: async (cellId) => {
+    const { window, variable } = store.get();
+    const s = await cellSummary(cellId, window, variable);
+    return { name: placeName(s), crashes: s.totalCrashes };
   },
   onClusterClick: (clusterId, nCells, timeWindow, variable) =>
     sidePanel?.showCluster(clusterId, nCells, timeWindow, variable),
@@ -53,7 +61,11 @@ async function loadLayers(sel: Selection, ranking: RankingList): Promise<void> {
 
     map.setHotspots(toFeatureCollection(layer.cells));
     map.setClusters(clusters);
-    ranking.setCells(gistar.cells, gistar.totalTests);
+    sidePanel?.setGistarRunId(layer.provenance?.runId);
+    ranking.setCells(
+      gistar.cells,
+      layer.cells.filter((c) => niveauDanger(c.z, c.significant).dangerous).length,
+    );
 
     // Debug/test seam: expose how many features the current layers hold so the
     // Playwright smoke test can confirm the map received the whole family
@@ -93,11 +105,17 @@ async function bootstrap(): Promise<void> {
   }
 
   sidePanel = new SidePanel(provenance, catalog, map);
-  const ranking = new RankingList((cellId) => {
-    map.flyToCell(cellId);
-    map.selectCell(cellId);
-    void sidePanel?.showCell(cellId, store.get());
-  });
+  const ranking = new RankingList(
+    (cellId) => {
+      map.flyToCell(cellId);
+      map.selectCell(cellId);
+      void sidePanel?.showCell(cellId, store.get());
+    },
+    (cellId) => {
+      const { window, variable } = store.get();
+      return cellSummary(cellId, window, variable);
+    },
+  );
 
   mountControls(store, catalog);
   void provenance.init();

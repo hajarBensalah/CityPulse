@@ -111,6 +111,43 @@ Choices made autonomously per the working agreement. Branch
     the backend now gzips it (~26 kB). No client change needed (the browser
     sends `Accept-Encoding` automatically); the dev proxy passes it through.
 
+## Cell crash details (v1.3 — branch `feature/cell-crash-details`)
+
+25. **Crash points come from `/cells/{id}/crashes`, which already returns
+    GeoJSON.** The backend serves the located crashes of a cell as a
+    FeatureCollection of points with full properties, so the map feeds the
+    response straight into a MapLibre source — no client-side geometry rebuild
+    (unlike the Gi\* choropleth, decision 5). Bounded to the selected window
+    (`from`/`to` = window range, `to` extended to the month end) and capped at
+    `limit=2000`; the panel reports the backend `total` honestly.
+26. **One clustered point source, filtered client-side by severity.** The source
+    uses MapLibre clustering (`cluster:true`, `clusterMaxZoom:13`) so low zoom
+    shows count circles and street level shows individual points coloured by
+    severity (fatal red, injury orange, no_injury grey — `domain/crashes.ts`,
+    shared with the legend and the panel's severity bar). The severity filter
+    re-`setData`s the already-fetched features rather than re-querying, so the
+    clusters stay consistent with the filter. No glyphs in the raster basemap, so
+    cluster circles are **sized by count, not labelled** (rejected adding a glyph
+    URL / key just for cluster counts).
+27. **The panel owns the crash layer via a tiny `CrashLayer` interface.**
+    `SidePanel` receives the map as a `CrashLayer` (`setCrashPoints` /
+    `clearCrashPoints` / `clearSelection`); `close()` and **Esc** clear the
+    points and the cell selection. Changing window/variable **closes** the open
+    panel (its summary + points are window/variable-specific) rather than showing
+    stale data. Kept the interface minimal so the panel is unit-testable without
+    MapLibre.
+28. **Panel figures come from `/cells/{id}/summary`, not recomputed from the
+    points.** The summary endpoint aggregates server-side over the window
+    (totals, severity split, victims, top factors/streets, 24h/7d, Gi\*
+    standing), so the panel renders one response and the points layer is purely
+    visual. The Gi\* block reuses the backend's own `hotspot`/`significant`
+    flags with a plain-language French sentence. Rejected summing the ≤2000
+    returned points client-side (would disagree with the true `total` when the
+    cap bites).
+29. **No new chart dependency.** The hour-of-day and weekday distributions reuse
+    the hand-rolled inline-SVG approach (`buildDistributionChart`, sibling of the
+    existing `buildMonthlyChart`), keeping the bundle free of a charting lib.
+
 ## Not done / deferred
 
 16. **No `docker-compose` frontend service.** The backend is not in

@@ -1,8 +1,12 @@
 package dev.citypulse.hotspots.adapter.in.web;
 
+import dev.citypulse.hotspots.application.CellCrashes;
 import dev.citypulse.hotspots.application.CellGistarResult;
+import dev.citypulse.hotspots.application.CellSummary;
+import dev.citypulse.hotspots.application.GetCellCrashesUseCase;
 import dev.citypulse.hotspots.application.GetCellGistarUseCase;
 import dev.citypulse.hotspots.application.GetCellMonthsUseCase;
+import dev.citypulse.hotspots.application.GetCellSummaryUseCase;
 import dev.citypulse.hotspots.application.GetClustersUseCase;
 import dev.citypulse.hotspots.application.GetDataQualityUseCase;
 import dev.citypulse.hotspots.application.GetGistarLayerUseCase;
@@ -45,11 +49,14 @@ public class HotspotsController {
     private final GetCellGistarUseCase getCellGistar;
     private final GetClustersUseCase getClusters;
     private final GetWindowsUseCase getWindows;
+    private final GetCellCrashesUseCase getCellCrashes;
+    private final GetCellSummaryUseCase getCellSummary;
 
     public HotspotsController(GetCellMonthsUseCase getCellMonths, GetDataQualityUseCase getDataQuality,
                               GetGistarRankingUseCase getGistarRanking, GetGistarLayerUseCase getGistarLayer,
                               GetCellGistarUseCase getCellGistar, GetClustersUseCase getClusters,
-                              GetWindowsUseCase getWindows) {
+                              GetWindowsUseCase getWindows, GetCellCrashesUseCase getCellCrashes,
+                              GetCellSummaryUseCase getCellSummary) {
         this.getCellMonths = getCellMonths;
         this.getDataQuality = getDataQuality;
         this.getGistarRanking = getGistarRanking;
@@ -57,6 +64,8 @@ public class HotspotsController {
         this.getCellGistar = getCellGistar;
         this.getClusters = getClusters;
         this.getWindows = getWindows;
+        this.getCellCrashes = getCellCrashes;
+        this.getCellSummary = getCellSummary;
     }
 
     @GetMapping("/cells/{cellId}/months")
@@ -375,5 +384,134 @@ public class HotspotsController {
                 .map(w -> new WindowsResponse.Window(w.code(), w.from(), w.to()))
                 .toList();
         return ResponseEntity.ok(new WindowsResponse(windows));
+    }
+
+    @GetMapping("/cells/{cellId}/crashes")
+    @Operation(summary = "Individual crashes inside one cell (GeoJSON points)",
+               description = "The located crashes inside one H3 cell as a GeoJSON FeatureCollection, newest "
+                       + "first (contract hotspots.crash_point, v1.3). Each feature is a point; its properties "
+                       + "carry the collision id, date/time, severity (fatal/injury/no_injury), the victim "
+                       + "breakdown (killed, injured, pedestrians/cyclists/motorists injured), on/cross streets, "
+                       + "the first contributing factor and the first vehicle type. Optional 'from'/'to' (ISO "
+                       + "crash dates, inclusive) and 'severity' narrow the set; 'limit' caps the page (default "
+                       + "500, max 2000) while 'total' reports how many matched before the cap. Only unlocated "
+                       + "crashes are missing (a point needs a real coordinate inside an existing cell). An "
+                       + "unknown but well-formed cell id is 404; a malformed id, a bad severity or a limit "
+                       + "outside 1..2000 is 400; a cell with no matching crash is 200 with total=0 and an empty "
+                       + "'features'. Read only from the published run, cached by run_id. "
+                       + "Example: /api/v1/hotspots/cells/892a100d67bffff/crashes?severity=injury&limit=200")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "GeoJSON points (features may be empty)",
+            content = @Content(schema = @Schema(implementation = CellCrashesResponse.class),
+                examples = @ExampleObject(value = """
+                    {
+                      "type": "FeatureCollection",
+                      "cellId": "892a100d67bffff", "total": 2, "returned": 2, "limit": 500,
+                      "provenance": {"runId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                                     "publishedAt": "2026-12-04T09:20:30.346264Z", "dataAsOf": "2026-10-31"},
+                      "features": [
+                        {
+                          "type": "Feature",
+                          "geometry": {"type": "Point", "coordinates": [-73.9601, 40.7121]},
+                          "properties": {
+                            "collisionId": 4400002, "crashDate": "2026-10-07", "crashTime": "18:45:00",
+                            "severity": "injury", "nKilled": 0, "nInjured": 2, "nPedInjured": 0,
+                            "nCycInjured": 1, "nMotoInjured": 1, "onStreet": "ATLANTIC AVENUE",
+                            "crossStreet": "FLATBUSH AVENUE", "factor1": "Driver Inattention/Distraction",
+                            "vehicleType1": "Sedan"
+                          }
+                        }
+                      ]
+                    }"""))),
+        @ApiResponse(responseCode = "400", description = "Malformed cell id, bad severity or limit (ProblemDetail)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Bad Request", "status": 400,
+                 "detail": "limit must be between 1 and 2000 (got 9999)."}"""))),
+        @ApiResponse(responseCode = "404", description = "Unknown cell id (not in ref.h3_cell)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Cell Not Found", "status": 404,
+                 "detail": "Cell not found: 0123456789abcde"}""")))
+    })
+    public ResponseEntity<CellCrashesResponse> getCellCrashes(
+            @Parameter(description = "Lowercase H3 res-9 cell id (15 hex chars)", example = "892a100d67bffff")
+            @PathVariable String cellId,
+            @Parameter(description = "Earliest crash date, inclusive (ISO date)", example = "2026-01-01")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @Parameter(description = "Latest crash date, inclusive (ISO date)", example = "2026-12-31")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @Parameter(description = "Severity filter: fatal, injury or no_injury", example = "injury")
+            @RequestParam(required = false) String severity,
+            @Parameter(description = "Max points returned (default 500, max 2000)", example = "500")
+            @RequestParam(required = false) Integer limit) {
+
+        CellCrashes result = getCellCrashes.execute(cellId, from, to, severity, limit);
+        List<CellCrashesResponse.Feature> features = result.crashes().stream()
+                .map(c -> CellCrashesResponse.Feature.of(
+                        c.geometryGeoJson(),
+                        new CellCrashesResponse.CrashProperties(
+                                c.collisionId(), c.crashDate(), c.crashTime(), c.severity(),
+                                c.nKilled(), c.nInjured(), c.nPedInjured(), c.nCycInjured(),
+                                c.nMotoInjured(), c.onStreet(), c.crossStreet(),
+                                c.factor1(), c.vehicleType1())))
+                .toList();
+        return ResponseEntity.ok(CellCrashesResponse.of(
+                result.cellId(), result.total(), result.returned(), result.limit(),
+                result.provenance(), features));
+    }
+
+    @GetMapping("/cells/{cellId}/summary")
+    @Operation(summary = "Rich summary of one cell over a window",
+               description = "Everything the cell-detail panel needs, aggregated over the crashes whose date "
+                       + "falls in the selected window: totals, the severity split, the victim breakdown "
+                       + "(killed, injured, pedestrians/cyclists/motorists injured), the top 5 contributing "
+                       + "factors, the top 3 on-streets, the hour-of-day (24 buckets, index 0..23) and weekday "
+                       + "(7 buckets, index 0=Monday..6=Sunday) distributions, the cell's NTA/borough and its "
+                       + "Gi* standing (z, p, significant, hotspot, rank) for the selected window+variable "
+                       + "(same Benjamini-Hochberg correction as /gistar). 'rangeResolved' is false only when "
+                       + "last36m has no published completeness yet (then all crashes are summed). Aggregation "
+                       + "runs in the application layer over the published run, cached by run_id. An unknown "
+                       + "cell id is 404; a malformed id or an unknown window/variable is 400. "
+                       + "Example: /api/v1/hotspots/cells/892a100d67bffff/summary?window=last36m&variable=n_fatal")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Cell summary (totals may be zero)",
+            content = @Content(schema = @Schema(implementation = CellSummaryResponse.class),
+                examples = @ExampleObject(value = """
+                    {
+                      "cellId": "892a100d67bffff", "window": "last36m", "variable": "n_fatal",
+                      "from": "2023-10-01", "to": "2026-09-01", "rangeResolved": true,
+                      "ntaCode": "BK0101", "ntaName": "Williamsburg", "borough": "BROOKLYN",
+                      "totalCrashes": 42,
+                      "severity": {"fatal": 1, "injury": 17, "noInjury": 24},
+                      "victims": {"killed": 1, "injured": 23, "pedInjured": 4, "cycInjured": 6, "motoInjured": 13},
+                      "topFactors": [{"label": "Driver Inattention/Distraction", "count": 12},
+                                     {"label": "Failure to Yield Right-of-Way", "count": 5}],
+                      "topStreets": [{"label": "ATLANTIC AVENUE", "count": 20}],
+                      "hourOfDay": [1,0,0,0,0,0,1,2,3,2,1,2,3,4,3,2,4,5,4,2,1,1,0,0],
+                      "weekday": [7,6,5,6,8,6,4],
+                      "gistar": {"hasData": true, "zScore": 3.6, "pValue": 0.000318,
+                                 "significant": true, "hotspot": true, "rank": 1,
+                                 "totalTests": 15, "alpha": 0.05},
+                      "provenance": {"runId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                                     "publishedAt": "2026-12-04T09:20:30.346264Z", "dataAsOf": "2026-10-31"}
+                    }"""))),
+        @ApiResponse(responseCode = "400", description = "Malformed cell id or unknown window/variable (ProblemDetail)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Bad Request", "status": 400,
+                 "detail": "Unknown variable: n_bogus. Must be one of n_fatal, n_injury, n_no_injury, n_cyclist_hurt."}"""))),
+        @ApiResponse(responseCode = "404", description = "Unknown cell id (not in ref.h3_cell)",
+            content = @Content(examples = @ExampleObject(value = """
+                {"type": "about:blank", "title": "Cell Not Found", "status": 404,
+                 "detail": "Cell not found: 0123456789abcde"}""")))
+    })
+    public ResponseEntity<CellSummaryResponse> getCellSummary(
+            @Parameter(description = "Lowercase H3 res-9 cell id (15 hex chars)", example = "892a100d67bffff")
+            @PathVariable String cellId,
+            @Parameter(description = "Time window code", example = "last36m")
+            @RequestParam String window,
+            @Parameter(description = "Variable for the Gi* standing", example = "n_fatal")
+            @RequestParam(defaultValue = "n_fatal") String variable) {
+
+        CellSummary summary = getCellSummary.execute(cellId, window, variable);
+        return ResponseEntity.ok(CellSummaryResponse.of(summary));
     }
 }

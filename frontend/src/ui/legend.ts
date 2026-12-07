@@ -1,4 +1,5 @@
 import { Z_COLOR_STOPS } from '../domain/gistar';
+import { SEVERITIES, SEVERITY_META } from '../domain/crashes';
 import { el, mustGet } from './dom';
 
 /**
@@ -34,12 +35,26 @@ export function buildLegend(container: string): void {
     ]),
   ]);
 
+  // Crash points (shown when a cell is selected), coloured by severity.
+  const crashKeys = el(
+    'div',
+    { class: 'legend-keys' },
+    SEVERITIES.map((sev) =>
+      el('div', { class: 'legend-key' }, [
+        el('span', { class: 'legend-dot', style: `background:${SEVERITY_META[sev].color}` }),
+        el('span', { text: SEVERITY_META[sev].label }),
+      ]),
+    ),
+  );
+
   host.append(
     el('div', { class: 'map-legend', 'aria-label': 'Légende' }, [
       el('div', { class: 'legend-title', text: 'Score Gi* (z)' }),
       swatches,
       scale,
       keys,
+      el('div', { class: 'legend-title', text: 'Accidents (cellule sélectionnée)' }),
+      crashKeys,
     ]),
   );
 }

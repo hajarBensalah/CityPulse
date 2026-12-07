@@ -481,3 +481,148 @@ body,
 #app.busy #map {
   opacity: 0.75;
 }
+
+/* ---- Cell detail: figures, severity, distributions, lists ------------- */
+.gistar-block {
+  margin: 10px 0;
+}
+.gistar-sentence {
+  margin: 6px 0 2px;
+  color: #334155;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0;
+}
+.figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.figure-val {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.figure-label {
+  margin-top: 2px;
+}
+.sev-bar {
+  display: flex;
+  width: 100%;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #e5e7eb;
+}
+.sev-seg {
+  height: 100%;
+}
+.sev-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.sev-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sev-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.sev-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.sev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+  cursor: pointer;
+}
+.sev-chip:hover {
+  background: #eef2ff;
+}
+.sev-chip.active {
+  background: #1f2937;
+  color: #fff;
+  border-color: #1f2937;
+}
+.dist-chart {
+  width: 100%;
+  height: auto;
+}
+.lc-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+.lc-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.lc-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ---- Legend severity dots --------------------------------------------- */
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  border: 1px solid #fff;
+}
+
+/* ---- Crash popup ------------------------------------------------------ */
+.crash-popup .maplibregl-popup-content {
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+.cp-sev {
+  font-weight: 700;
+  font-size: 12px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 2px solid var(--sev, #9e9e9e);
+  color: var(--sev, #333);
+}
+.cp-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  padding: 2px 0;
+}
+.cp-row span {
+  color: var(--muted);
+}

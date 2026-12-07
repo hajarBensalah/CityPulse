@@ -11,22 +11,53 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # To use a privileged user for DDL while the app connects as api_reader,
+    # set FLYWAY_USERNAME / FLYWAY_PASSWORD separately.
+    # In local dev, DB_USERNAME=citypulse works for both.
+    # TODO (section 12.5): split app role (api_reader) from Flyway role (citypulse).
 
-  jpa:
-    hibernate:
-      # Flyway owns DDL; Hibernate only validates on startup.
-      ddl-auto: validate
-    open-in-view: false
-    properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC
+  mvc:
+    problemdetails:
+      enabled: true  # RFC 9457 application/problem+json responses
 
 server:
   port: 8083
+  # Transparent HTTP gzip: only kicks in when the client sends Accept-Encoding and
+  # the body is large enough, so existing endpoints behave identically. It matters
+  # for /hotspots/gistar/layer, whose full-family JSON can be ~700 kB uncompressed
+  # (~7,600 cells) and compresses to well under a tenth of that.
+  compression:
+    enabled: true
+    mime-types: application/json,application/problem+json
+    min-response-size: 2048
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  info:
+    title: CityPulse API
+    version: 0.0.1-SNAPSHOT
+
+citypulse:
+  freshness:
+    stale-threshold-days: ${FRESHNESS_STALE_DAYS:14}
+  hotspots:
+    alpha: ${HOTSPOTS_ALPHA:0.05}
+    # Hard cap on the Gi* ranking page size; a larger ?limit is a 400.
+    max-page-size: ${HOTSPOTS_MAX_PAGE_SIZE:500}
+    crashes:
+      # Per-cell crash list page size: default when ?limit is omitted, and the
+      # hard cap above which a ?limit is a 400.
+      default-limit: ${HOTSPOTS_CRASH_DEFAULT_LIMIT:500}
+      max-limit: ${HOTSPOTS_CRASH_MAX_LIMIT:2000}
+  geo:
+    max-cells: ${GEO_MAX_CELLS:5000}
+    max-bbox-area-sq-deg: ${GEO_MAX_BBOX_AREA:0.5}

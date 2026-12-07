@@ -25,3 +25,6 @@ data-platform/lake/
 data-platform/*.md
 # Logs
 *.log
+
+# Graphify generated output (code-graph tooling artifacts, not source)
+graphify-out/

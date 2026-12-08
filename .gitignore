@@ -23,6 +23,7 @@ datasets/raw/
 datasets/processed/
 data-platform/lake/
 data-platform/*.md
+.claude/
 # Logs
 *.log
 
